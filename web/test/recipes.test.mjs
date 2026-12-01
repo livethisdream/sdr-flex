@@ -72,3 +72,30 @@ test('a chain with a block SDR Flex has no step for is refused, naming the block
   assert.throws(() => chainOf(r), /no step for the GNU Radio block blocks_vector_sink_f/);
   assert.ok(STEPS.analog_wfm_rcv_pll);
 });
+
+// A static host has no Python, so the tab reads web/recipes.json instead: what recipes.py printed.
+const STATIC = path.join(here, '..', 'recipes.json');
+
+test('web/recipes.json is what the .grc files say, so a tab with no box has the same recipes', { skip }, () => {
+  const { recipes } = read(path.join(here, '..', '..', 'recipes'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(STATIC, 'utf8')), recipes,
+    'stale: regenerate with  python3 server/gr/recipes.py recipes | python3 -c "import json,sys; ' +
+    'json.dump(json.load(sys.stdin)[\'recipes\'], open(\'web/recipes.json\',\'w\'), indent=1)"');
+});
+
+test('the in-tab engine builds every chain recipe web/recipes.json carries', async () => {
+  const recipes = JSON.parse(fs.readFileSync(STATIC, 'utf8'));
+  const chains = recipes.filter((r) => r.kind === 'chain');
+  assert.ok(chains.some((r) => r.name === 'wbfm'), 'WBFM is there');
+  for (const r of chains) {
+    const e = new MockEngine({ latency: false });
+    await e.createSession();
+    let parent = e.root.id;
+    if (r.input === 'iq') {
+      const c = e.root.out.centerHz;
+      parent = (await e.addNode({ parent, op: 'core.tuner', selection: { f0: c - 100e3, f1: c + 100e3 }, at: 0.5 })).id;
+    }
+    for (const op of chainOf(r)) parent = (await e.addNode({ parent, op, at: 0.5 })).id;
+    assert.equal(e.node(parent).out.kind === 'real' || e.node(parent).out.kind === 'iq', true, `${r.name} ends in a signal`);
+  }
+});

@@ -252,7 +252,7 @@ class App {
   async start() {
     await this.connectEngine();
     await this.loadPlugins();
-    if (!this.remote) this.loadExamples();
+    if (!this.remote) { this.loadExamples(); this.loadRecipes(); }
     let want = true;
     try { want = localStorage.getItem('sdrflex.loop') !== '0'; } catch { /* no store */ }
     this.setLoop(want);
@@ -2799,6 +2799,18 @@ class App {
    * The fixtures, as the hosted copy publishes them (`seed-captures.mjs --index`).
    * Served from a box or a bare `web/`, there is no index and nothing is offered.
    */
+  /**
+   * The shipped recipes, for a tab with no box to read them (ADR-0043). A box reads the .grc
+   * files with GNU Radio's Python; a static host has no Python, so `web/recipes.json` is what
+   * that reader printed, committed beside the files, and a test fails when the two disagree.
+   */
+  async loadRecipes() {
+    try {
+      const r = await fetch('recipes.json');
+      if (r.ok) this.engine.recipes = await r.json();
+    } catch { /* opened from file://, or not published: no recipes, as before */ }
+  }
+
   async loadExamples() {
     try {
       const r = await fetch('examples/index.json');

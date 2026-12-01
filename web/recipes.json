@@ -1,0 +1,988 @@
+[
+ {
+  "name": "am",
+  "title": "AM demod",
+  "block": "sdrflex_am",
+  "description": "AM: the envelope, then the post-detection low-pass every receiver has, a moving average of smoothUs microseconds (40 by default, 0 for none) centered on its output so edges stay where they were. history is how many inputs come before the first whole output, lead how many after.",
+  "kind": "node",
+  "node": "core.am_envelope",
+  "input": "iq",
+  "output": "real",
+  "listen": false,
+  "history": "history",
+  "lead": "lead",
+  "derived": {},
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "25000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "smoothUs": {
+    "label": "Smoothing (us, 0 for none)",
+    "value": "40",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "blocks_complex_to_mag",
+    "name": "blocks_complex_to_mag_0",
+    "params": {
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_moving_average_xx",
+    "name": "blocks_moving_average_xx_0",
+    "params": {
+     "length": "window_len",
+     "max_iter": "4000",
+     "scale": "1.0 / window_len",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_skiphead",
+    "name": "blocks_skiphead_0",
+    "params": {
+     "num_items": "lead",
+     "type": "float",
+     "vlen": "1"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "blocks_complex_to_mag_0",
+    "0"
+   ],
+   [
+    "blocks_complex_to_mag_0",
+    "0",
+    "blocks_moving_average_xx_0",
+    "0"
+   ],
+   [
+    "blocks_moving_average_xx_0",
+    "0",
+    "blocks_skiphead_0",
+    "0"
+   ],
+   [
+    "blocks_skiphead_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "cw",
+  "title": "CW (Morse)",
+  "block": "sdrflex_cw",
+  "description": "CW (Morse): the carrier moved to zero, a low-pass of half the CW filter's width, the carrier moved up to the pitch, the real part. A receiver's CW filter and beat oscillator, as one hier block. start_index is the capture sample the first input is; history is how many inputs come before the first whole output.",
+  "kind": "node",
+  "node": "core.cw",
+  "input": "iq",
+  "output": "real",
+  "listen": false,
+  "history": "history",
+  "lead": null,
+  "derived": {
+   "offsetHz": "strongest-carrier"
+  },
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "25000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "offsetHz": {
+    "label": "Carrier offset (Hz)",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "pitchHz": {
+    "label": "Pitch (Hz)",
+    "value": "700",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "filterHz": {
+    "label": "Filter width (Hz, 0 for none)",
+    "value": "500",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "gain": {
+    "label": "Gain",
+    "value": "4",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "start_index": {
+    "label": "Start index",
+    "value": "0",
+    "type": "intx",
+    "fromStream": true,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_0",
+    "params": {
+     "const": "turn",
+     "type": "complex",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_rotator_cc",
+    "name": "blocks_rotator_cc_0",
+    "params": {
+     "phase_inc": "-2 * math.pi * offsetHz / samp_rate",
+     "tag_inc_update": "False"
+    }
+   },
+   {
+    "id": "fir_filter_xxx",
+    "name": "fir_filter_xxx_0",
+    "params": {
+     "decim": "1",
+     "samp_delay": "0",
+     "taps": "taps",
+     "type": "ccf"
+    }
+   },
+   {
+    "id": "blocks_rotator_cc",
+    "name": "blocks_rotator_cc_1",
+    "params": {
+     "phase_inc": "2 * math.pi * pitchHz / samp_rate",
+     "tag_inc_update": "False"
+    }
+   },
+   {
+    "id": "blocks_complex_to_real",
+    "name": "blocks_complex_to_real_0",
+    "params": {
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_1",
+    "params": {
+     "const": "gain",
+     "type": "float",
+     "vlen": "1"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "blocks_multiply_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_0",
+    "0",
+    "blocks_rotator_cc_0",
+    "0"
+   ],
+   [
+    "blocks_rotator_cc_0",
+    "0",
+    "fir_filter_xxx_0",
+    "0"
+   ],
+   [
+    "fir_filter_xxx_0",
+    "0",
+    "blocks_rotator_cc_1",
+    "0"
+   ],
+   [
+    "blocks_rotator_cc_1",
+    "0",
+    "blocks_complex_to_real_0",
+    "0"
+   ],
+   [
+    "blocks_complex_to_real_0",
+    "0",
+    "blocks_multiply_const_vxx_1",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_1",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "differential",
+  "title": "Differential decode",
+  "block": "sdrflex_differential",
+  "description": "Differential decoding, one bit per byte: NRZ-M (a 1 is a transition) or NRZ-S (a 0 is). GNU Radio's diff_decoder_bb, whose first bit is read against a 0.",
+  "kind": "node",
+  "node": "core.differential",
+  "input": "bits",
+  "output": "bits",
+  "listen": false,
+  "history": null,
+  "lead": null,
+  "derived": {},
+  "params": {
+   "mode": {
+    "label": "Mode",
+    "value": "nrz-m",
+    "type": "str",
+    "fromStream": false,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "digital_diff_decoder_bb",
+    "name": "digital_diff_decoder_bb_0",
+    "params": {
+     "coding": "digital.DIFF_DIFFERENTIAL",
+     "modulus": "2"
+    }
+   },
+   {
+    "id": "blocks_add_const_vxx",
+    "name": "blocks_add_const_vxx_0",
+    "params": {
+     "const": "invert",
+     "type": "byte",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_and_const_xx",
+    "name": "blocks_and_const_xx_0",
+    "params": {
+     "const": "1",
+     "type": "byte"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "digital_diff_decoder_bb_0",
+    "0"
+   ],
+   [
+    "digital_diff_decoder_bb_0",
+    "0",
+    "blocks_add_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_add_const_vxx_0",
+    "0",
+    "blocks_and_const_xx_0",
+    "0"
+   ],
+   [
+    "blocks_and_const_xx_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "manchester",
+  "title": "Manchester slicer",
+  "block": "sdrflex_manchester",
+  "description": "Manchester: the level against a threshold, sampled in the middle of each half-symbol. Outputs 2k and 2k+1 are the two halves of symbol k, one bit per byte; which pair means which bit, and the symbols with no transition, are counted by SDR Flex.",
+  "kind": "node",
+  "node": "core.manchester",
+  "input": "real",
+  "output": "bits",
+  "listen": false,
+  "history": "history",
+  "lead": null,
+  "derived": {
+   "threshold": "otsu",
+   "symbolUs": "run-lengths",
+   "phase": "grid-search"
+  },
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "48000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "threshold": {
+    "label": "Threshold",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "symbolUs": {
+    "label": "Symbol (us)",
+    "value": "1000",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "phase": {
+    "label": "Grid phase (samples)",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "blocks_add_const_vxx",
+    "name": "blocks_add_const_vxx_0",
+    "params": {
+     "const": "-threshold",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_skiphead",
+    "name": "blocks_skiphead_0",
+    "params": {
+     "num_items": "skip",
+     "type": "float"
+    }
+   },
+   {
+    "id": "mmse_resampler_xx",
+    "name": "mmse_resampler_xx_0",
+    "params": {
+     "phase_shift": "mu",
+     "resamp_ratio": "step",
+     "type": "float"
+    }
+   },
+   {
+    "id": "digital_binary_slicer_fb",
+    "name": "digital_binary_slicer_fb_0",
+    "params": {
+     "alias": ""
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "blocks_add_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_add_const_vxx_0",
+    "0",
+    "blocks_skiphead_0",
+    "0"
+   ],
+   [
+    "blocks_skiphead_0",
+    "0",
+    "mmse_resampler_xx_0",
+    "0"
+   ],
+   [
+    "mmse_resampler_xx_0",
+    "0",
+    "digital_binary_slicer_fb_0",
+    "0"
+   ],
+   [
+    "digital_binary_slicer_fb_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "nrz",
+  "title": "NRZ slicer",
+  "block": "sdrflex_nrz",
+  "description": "NRZ: the level against a threshold, sampled once a symbol on a fixed grid. Output k is the input at phase + k symbols, one bit per byte; history is how many inputs come before the first instant.",
+  "kind": "node",
+  "node": "core.nrz_slicer",
+  "input": "real",
+  "output": "bits",
+  "listen": false,
+  "history": "history",
+  "lead": null,
+  "derived": {
+   "threshold": "otsu",
+   "symbolUs": "run-lengths",
+   "phase": "grid-search"
+  },
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "48000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "threshold": {
+    "label": "Threshold",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "symbolUs": {
+    "label": "Symbol (us)",
+    "value": "1000",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "phase": {
+    "label": "Grid phase (samples)",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "blocks_add_const_vxx",
+    "name": "blocks_add_const_vxx_0",
+    "params": {
+     "const": "-threshold",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_skiphead",
+    "name": "blocks_skiphead_0",
+    "params": {
+     "num_items": "skip",
+     "type": "float"
+    }
+   },
+   {
+    "id": "mmse_resampler_xx",
+    "name": "mmse_resampler_xx_0",
+    "params": {
+     "phase_shift": "mu",
+     "resamp_ratio": "step",
+     "type": "float"
+    }
+   },
+   {
+    "id": "digital_binary_slicer_fb",
+    "name": "digital_binary_slicer_fb_0",
+    "params": {
+     "alias": ""
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "blocks_add_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_add_const_vxx_0",
+    "0",
+    "blocks_skiphead_0",
+    "0"
+   ],
+   [
+    "blocks_skiphead_0",
+    "0",
+    "mmse_resampler_xx_0",
+    "0"
+   ],
+   [
+    "mmse_resampler_xx_0",
+    "0",
+    "digital_binary_slicer_fb_0",
+    "0"
+   ],
+   [
+    "digital_binary_slicer_fb_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "ssb",
+  "title": "SSB demod",
+  "block": "sdrflex_ssb",
+  "description": "SSB by the phasing method: the passband moved by the BFO, then I plus or minus the Hilbert transform of Q, plus for lower sideband and minus for upper, with I delayed to line up with the transformer. start_index is the capture sample the first input is; history is how many inputs come before the first whole output.",
+  "kind": "node",
+  "node": "core.ssb",
+  "input": "iq",
+  "output": "real",
+  "listen": false,
+  "history": "history",
+  "lead": null,
+  "derived": {
+   "sideband": "stronger-side"
+  },
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "25000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "sideband": {
+    "label": "Sideband (usb or lsb)",
+    "value": "usb",
+    "type": "str",
+    "fromStream": false,
+    "comment": ""
+   },
+   "bfoHz": {
+    "label": "BFO (Hz)",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "gain": {
+    "label": "Gain",
+    "value": "6",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "start_index": {
+    "label": "Start index",
+    "value": "0",
+    "type": "intx",
+    "fromStream": true,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_0",
+    "params": {
+     "const": "turn",
+     "type": "complex",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_rotator_cc",
+    "name": "blocks_rotator_cc_0",
+    "params": {
+     "phase_inc": "-2 * math.pi * bfoHz / samp_rate",
+     "tag_inc_update": "False"
+    }
+   },
+   {
+    "id": "blocks_complex_to_float",
+    "name": "blocks_complex_to_float_0",
+    "params": {
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_delay",
+    "name": "blocks_delay_0",
+    "params": {
+     "delay": "history // 2",
+     "num_ports": "1",
+     "showports": "False",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "fir_filter_xxx",
+    "name": "fir_filter_xxx_0",
+    "params": {
+     "decim": "1",
+     "samp_delay": "0",
+     "taps": "taps",
+     "type": "fff"
+    }
+   },
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_1",
+    "params": {
+     "const": "sign",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_add_xx",
+    "name": "blocks_add_xx_0",
+    "params": {
+     "num_inputs": "2",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_2",
+    "params": {
+     "const": "gain",
+     "type": "float",
+     "vlen": "1"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "blocks_multiply_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_0",
+    "0",
+    "blocks_rotator_cc_0",
+    "0"
+   ],
+   [
+    "blocks_rotator_cc_0",
+    "0",
+    "blocks_complex_to_float_0",
+    "0"
+   ],
+   [
+    "blocks_complex_to_float_0",
+    "0",
+    "blocks_delay_0",
+    "0"
+   ],
+   [
+    "blocks_complex_to_float_0",
+    "1",
+    "fir_filter_xxx_0",
+    "0"
+   ],
+   [
+    "blocks_delay_0",
+    "0",
+    "blocks_add_xx_0",
+    "0"
+   ],
+   [
+    "fir_filter_xxx_0",
+    "0",
+    "blocks_multiply_const_vxx_1",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_1",
+    "0",
+    "blocks_add_xx_0",
+    "1"
+   ],
+   [
+    "blocks_add_xx_0",
+    "0",
+    "blocks_multiply_const_vxx_2",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_2",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "symbols",
+  "title": "Symbol sync",
+  "block": "sdrflex_symbols",
+  "description": "Soft symbols: a root-raised-cosine matched filter, read once a symbol on a fixed grid, centered and scaled so the outer levels sit at +-3. Output k is the filter at phase + k symbols; history is how many inputs come before the first instant. The grid, center and gain are fitted by SDR Flex, on each ten seconds of the capture.",
+  "kind": "node",
+  "node": "core.symbols",
+  "input": "real",
+  "output": "real",
+  "listen": false,
+  "history": "history",
+  "lead": "half",
+  "derived": {
+   "phase": "level-fit",
+   "center": "level-fit",
+   "gain": "level-fit"
+  },
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "48000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "symbolRate": {
+    "label": "Symbol rate",
+    "value": "4800",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "alpha": {
+    "label": "Roll-off",
+    "value": "0.5",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "span": {
+    "label": "Filter span (symbols)",
+    "value": "8",
+    "type": "intx",
+    "fromStream": false,
+    "comment": ""
+   },
+   "phase": {
+    "label": "Grid phase (samples)",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "center": {
+    "label": "Center",
+    "value": "0",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "gain": {
+    "label": "Gain",
+    "value": "1",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": ""
+   },
+   "invert": {
+    "label": "Invert",
+    "value": "no",
+    "type": "str",
+    "fromStream": false,
+    "comment": ""
+   }
+  },
+  "blocks": [
+   {
+    "id": "fir_filter_xxx",
+    "name": "fir_filter_xxx_0",
+    "params": {
+     "decim": "1",
+     "samp_delay": "0",
+     "taps": "taps",
+     "type": "fff"
+    }
+   },
+   {
+    "id": "blocks_skiphead",
+    "name": "blocks_skiphead_0",
+    "params": {
+     "num_items": "ntaps - 1 + skip",
+     "type": "float"
+    }
+   },
+   {
+    "id": "mmse_resampler_xx",
+    "name": "mmse_resampler_xx_0",
+    "params": {
+     "phase_shift": "mu",
+     "resamp_ratio": "step",
+     "type": "float"
+    }
+   },
+   {
+    "id": "blocks_add_const_vxx",
+    "name": "blocks_add_const_vxx_0",
+    "params": {
+     "const": "-center",
+     "type": "float",
+     "vlen": "1"
+    }
+   },
+   {
+    "id": "blocks_multiply_const_vxx",
+    "name": "blocks_multiply_const_vxx_0",
+    "params": {
+     "const": "sign * gain",
+     "type": "float",
+     "vlen": "1"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "fir_filter_xxx_0",
+    "0"
+   ],
+   [
+    "fir_filter_xxx_0",
+    "0",
+    "blocks_skiphead_0",
+    "0"
+   ],
+   [
+    "blocks_skiphead_0",
+    "0",
+    "mmse_resampler_xx_0",
+    "0"
+   ],
+   [
+    "mmse_resampler_xx_0",
+    "0",
+    "blocks_add_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_add_const_vxx_0",
+    "0",
+    "blocks_multiply_const_vxx_0",
+    "0"
+   ],
+   [
+    "blocks_multiply_const_vxx_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ]
+  ],
+  "mine": false
+ },
+ {
+  "name": "wbfm",
+  "title": "WBFM broadcast",
+  "block": "sdrflex_wbfm",
+  "description": "WBFM broadcast: a broadcast FM station demodulated and decoded to left and right, with de-emphasis. In SDR Flex it expands into a chain you can open: a channel widthHz wide, an FM demod at deviationHz, a stereo decode, and Listen.",
+  "kind": "chain",
+  "node": null,
+  "input": "iq",
+  "output": "stereo",
+  "listen": true,
+  "history": null,
+  "lead": null,
+  "derived": {},
+  "params": {
+   "samp_rate": {
+    "label": "Sample rate",
+    "value": "250000",
+    "type": "eng_float",
+    "fromStream": true,
+    "comment": ""
+   },
+   "widthHz": {
+    "label": "Channel width (Hz)",
+    "value": "240000",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": "The channel the station is tuned as: a broadcast station's sidebands reach past 200 kHz, and a narrower channel costs stereo separation."
+   },
+   "deviationHz": {
+    "label": "Deviation (Hz)",
+    "value": "75000",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": "Broadcast FM's peak deviation."
+   },
+   "deemphasisUs": {
+    "label": "De-emphasis (us)",
+    "value": "75",
+    "type": "eng_float",
+    "fromStream": false,
+    "comment": "75 in the Americas, 50 most other places."
+   }
+  },
+  "blocks": [
+   {
+    "id": "analog_wfm_rcv_pll",
+    "name": "analog_wfm_rcv_pll_0",
+    "params": {
+     "affinity": "",
+     "alias": "",
+     "audio_decimation": "audio_decim",
+     "comment": "",
+     "deemph_tau": "deemphasisUs * 1e-6",
+     "maxoutbuf": "0",
+     "minoutbuf": "0",
+     "quad_rate": "samp_rate"
+    }
+   }
+  ],
+  "connections": [
+   [
+    "pad_source_0",
+    "0",
+    "analog_wfm_rcv_pll_0",
+    "0"
+   ],
+   [
+    "analog_wfm_rcv_pll_0",
+    "0",
+    "pad_sink_0",
+    "0"
+   ],
+   [
+    "analog_wfm_rcv_pll_0",
+    "1",
+    "pad_sink_1",
+    "0"
+   ]
+  ],
+  "mine": false
+ }
+]
