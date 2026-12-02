@@ -1893,6 +1893,16 @@ want both options." So the grid measures itself first and can then be taken over
   the readout offers PWM · NRZ · Manchester, highlights a guess from the runs in the box, and
   builds AM demod plus slicer with the grid's period, then opens the bits. On the scene: PWM,
   "SDR FLEX". Open: on a phone the Bits view's hex and text columns are off the right edge.
+- **Audio over a slow link, recipes without a box (2026-12-01):** WBFM skipped over the
+  tunnel. The sink pulled 120 ms at a time and waited for each, so any round trip over 120 ms
+  fell behind. It now asks for several pulls at once and plays them in order. A radio has
+  nothing past its newest sample, so when the queue still runs dry the sound is held behind
+  the playhead, up to 1.2 s. Measured through a local delay proxy: 60 s at 100 ms each way,
+  23 s of silence before, none after. Not yet confirmed through the real tunnel.
+  - github.io had no recipes: a box reads `.grc` with Python and a static host has none.
+    `web/recipes.json` is what `recipes.py` prints, committed; a test fails when it is stale.
+  - The Anthropic key on hermes was replaced 2026-11-28 with one that has no expiry. The
+    account has no card, so spend stops at the plan's included API credit.
 - **Private plugins (2026-11-23):** asked to slice with their own decoders, kept private.
   `SDRFLEX_PLUGINS` is now a list that adds to `web/plugins/` instead of replacing it, and
   its files are badged **yours**. "Slice as" lists every loaded `real` plugin and hands it
@@ -1901,8 +1911,9 @@ want both options." So the grid measures itself first and can then be taken over
   plugin pane showed "nothing decoded" while the capture played.
   - On hermes the user's folder is `~/sdrflex-plugins`, mounted read-only at `/plugins` by
     the local override. Their Hunter fan decoder lives there and nowhere in this repository.
-    It reads the recordings as a sync pulse plus 12 bits per frame, not the 4 + 13 their
-    notes say, so it reports raw bits and leaves the address split as a setting.
+    Fixed from the user's encoder hier block: 13 bits a frame, a 0 is low-high-high and a 1
+    low-low-high, and the first bit's lows merge into the quiet. 200/200 on a round trip.
+    It reports raw bits and leaves the address split as a setting.
   - Open: on a phone, a record row with several fields squeezes its text into a narrow
     column. It's the same problem as the Bits view.
 - **Use for …:** a hand grid pins `symbolUs` with a note; an auto grid keeps it auto and points
