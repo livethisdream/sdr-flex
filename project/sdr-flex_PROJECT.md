@@ -1893,6 +1893,16 @@ want both options." So the grid measures itself first and can then be taken over
   the readout offers PWM · NRZ · Manchester, highlights a guess from the runs in the box, and
   builds AM demod plus slicer with the grid's period, then opens the bits. On the scene: PWM,
   "SDR FLEX". Open: on a phone the Bits view's hex and text columns are off the right edge.
+- **Waterfall over a slow link (2026-12-12):** over the tunnel the waterfall drew tall blocks.
+  A live view had one spectrum request out at a time, and each took a 0.4 s round trip, so
+  each spectrum filled about 24 rows. A view now keeps up to 16 in flight (`LIVE_INFLIGHT`),
+  and the waterfall draws each arrival once (`takeFresh`, `pushLiveRow`), drawing the newest
+  again only when more than 8 rows short, so it keeps time. Measured through a delay proxy
+  adding 200 ms each way, live radio: 2.4 distinct spectra a second before, 35 after. Costs
+  about 2 Mbit/s to a phone, up from 1. Not yet confirmed through the real tunnel.
+  - The `?diag` readout on the phone showed the link healthy (retried 0, pings 0). The
+    earlier "lost the server" drop did not recur and is not explained; the box never logs
+    "client gone" for some connections, which is worth a look if it comes back.
 - **Audio over a slow link, recipes without a box (2026-12-01):** WBFM skipped over the
   tunnel. The sink pulled 120 ms at a time and waited for each, so any round trip over 120 ms
   fell behind. It now asks for several pulls at once and plays them in order. A radio has
