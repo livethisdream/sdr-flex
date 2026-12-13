@@ -102,6 +102,7 @@ const fmtRate = (r) => (r >= 1e6 ? (r / 1e6).toFixed(3) + ' MS/s' : (r / 1e3).to
 // freshly computed spectrum every time: 25 a second reads as continuous and
 // costs a third of what 60 does. Waterfall rows keep their own clock on top.
 const SPEC_PERIOD = 1 / 25;
+const ROWS_OWED_MAX = 8;      // rows a box's waterfall waits for spectra before drawing one again
 // How much of the synthetic scene the whole-capture map covers: the minute the GNU Radio
 // engine records of it (server/gr/scene.js).
 const SCENE_WHOLE_S = 60;
@@ -4123,6 +4124,25 @@ class App {
   }
 
   /**
+   * A row is due on the live waterfall. The in-tab engine computes the spectrum on the spot,
+   * so the newest is the row. A box's spectra arrive a round trip late, and repeating the
+   * newest until the next one landed drew each one many rows tall; so a row is a spectrum
+   * that has not been drawn, when one has come. The rows still have to keep time, or the
+   * waterfall scrolls slower than the clock: rows owed wait a few rows for spectra to land,
+   * and past that the newest is drawn again.
+   */
+  pushLiveRow(p) {
+    if (!this.engine.takeFresh) { this.waterfall.push(this._specData); return; }
+    this._rowsOwed = (this._rowsOwed || 0) + 1;
+    for (const f of this.engine.takeFresh(this.current, this.frameOpts(p), this._rowsOwed)) {
+      if (f.kind !== 'spectrum') continue;
+      this.waterfall.push(f.data);
+      this._rowsOwed--;
+    }
+    if (this._rowsOwed > ROWS_OWED_MAX) { this.waterfall.push(this._specData); this._rowsOwed--; }
+  }
+
+  /**
    * Fill the map: one row per pixel row of the texture, top to bottom, newest at the top as
    * on the waterfall that follows the playhead, so a burst does not turn over when you
    * switch. Each row is the strongest each bin got across its slice of time.
@@ -4903,7 +4923,7 @@ class App {
             if (this._autoAcc > 20) { this._autoAcc = 0; this.applyAutoRange(this._specData, false); }
           }
           this.trace.push(this._specData);
-          if (rowDue) { this._rowAcc = 0; if (!whole) this.waterfall.push(this._specData); }
+          if (rowDue) { this._rowAcc = 0; if (!whole) this.pushLiveRow(p); }
           this.trace.draw();
           this.waterfall.draw();
         }

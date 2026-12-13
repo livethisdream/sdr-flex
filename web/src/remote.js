@@ -12,9 +12,9 @@
 // request:
 //
 //   - Live views: the last frame the server sent for that node and those options,
-//     with a new request kicked off when none is in flight. Latest wins, one request
-//     outstanding at a time, so the display runs at whatever rate the link supports
-//     and a slow link degrades to a lower frame rate instead of a growing queue.
+//     with a new request kicked off while fewer than LIVE_INFLIGHT are out. Latest
+//     wins, and the cap keeps a slow link to a lower frame rate instead of a growing
+//     queue. `takeFresh` hands the waterfall each arrival once.
 //   - Prefill: the waterfall knows all two hundred and sixty of its row times the
 //     moment it decides to prefill, so it says so with `prefetch` and the rows arrive
 //     in batches of sixty-four. Asking one at a time would be 260 round trips.
@@ -34,7 +34,7 @@ import { cleanName } from './engine.js';
 const PREFETCH_BATCH = 64;
 // The connection's health (watch). A live view's frame that has not come back in this long is
 // given up and asked for again: one lost reply otherwise holds that view on its last frame for
-// good, since a view has one request in flight at a time. A server quiet for PING_MS is asked
+// good, or until the rest of its requests in flight drain. A server quiet for PING_MS is asked
 // whether it is there; one that says nothing for DEAD_MS is not, whatever the socket says: a
 // phone that slept, or a network that changed under it, leaves a socket that looks open and
 // carries nothing.
@@ -42,6 +42,12 @@ const STUCK_MS = 5000;
 const PING_MS = 4000;
 const DEAD_MS = 10000;
 const PREFETCH_MAX = 2048;     // rows kept from prefill; a waterfall is ~260
+// A live view keeps up to this many requests in flight. One at a time capped a view at one frame
+// per round trip: through a tunnel that was 0.4 s, and the waterfall drew each spectrum 24 rows
+// tall. Sixteen covers that round trip at about 40 a second; the box answers 8 at once in
+// about the time it takes 3 one after another, and a view asks only as often as it paints.
+const LIVE_INFLIGHT = 16;
+const FRESH_MAX = 16;          // live frames kept for a waterfall that has not taken them yet
 
 export class RemoteEngine extends Graph {
   constructor(url) {
@@ -55,6 +61,9 @@ export class RemoteEngine extends Graph {
     this._calls = new Map();       // id → { resolve, reject, onProgress, chunks }
     this._live = new Map();        // key → the most recent frame for it
     this._inflight = new Set();    // keys with a request outstanding
+    this._livePending = new Map(); // key → live requests outstanding
+    this._liveSeq = new Map();     // key → [last sent, last arrived], so a late answer is not shown
+    this._fresh = new Map();       // key → live frames not yet taken by takeFresh, oldest first
     this._pre = new Map();         // key|time → frame, from prefetch
     this._rows = new Set();        // key|time with a request outstanding
     this._gen = 0;                 // bumped when the graph changes; older answers are dropped
@@ -89,6 +98,7 @@ export class RemoteEngine extends Graph {
         for (const c of this._calls.values()) c.reject(new Error('connection closed'));
         this._calls.clear();
         this._inflight.clear();
+        this._livePending.clear();
       };
       s.onopen = async () => {
         opened = true;
@@ -136,7 +146,7 @@ export class RemoteEngine extends Graph {
       if (c.live && now - c.t > STUCK_MS) {
         this._calls.delete(id);
         this.health.stuck++;
-        c.reject(new Error('no answer'));   // which takes it off `_inflight`, so it is asked again
+        c.reject(new Error('no answer'));   // which frees its place, so it is asked again
       }
     }
     // Dead is a ping with nothing heard since it went, not a long silence: a hidden tab's timers
@@ -164,7 +174,7 @@ export class RemoteEngine extends Graph {
       liveS: this._liveAt ? (now - this._liveAt) / 1000 : null,
       calls: this._calls.size,
       oldest: oldest ? { m: oldest.m, s: (now - oldest.t) / 1000 } : null,
-      views: this._inflight.size,
+      views: this._inflight.size + this._livePending.size,
       ...this.health,
     };
   }
@@ -524,8 +534,23 @@ export class RemoteEngine extends Graph {
       if (!this._rows.has(row)) { this._rows.add(row); this._want(nodeId, opts, opts.at, key); }
       return { kind: 'pending' };
     }
-    if (!this._inflight.has(key)) this._want(nodeId, opts, this.effectiveTime(nodeId), key);
+    if ((this._livePending.get(key) || 0) < LIVE_INFLIGHT) this._wantLive(nodeId, opts, key);
     return this._live.get(key) || { kind: 'pending' };
+  }
+
+  /**
+   * The newest `n` live frames for this view that arrived since it last asked, oldest first.
+   *
+   * The waterfall draws each spectrum once. Repeating the newest until the next one came
+   * is what turned a slow link into tall blocks of the same row. Any older than those are
+   * dropped: kept, they would hold the waterfall behind for good.
+   */
+  takeFresh(nodeId, opts, n) {
+    const q = this._fresh.get(frameKey(nodeId, opts));
+    if (!q) return [];
+    const out = q.slice(Math.max(0, q.length - n));
+    q.length = 0;
+    return out;
   }
 
   /**
@@ -554,6 +579,19 @@ export class RemoteEngine extends Graph {
         .catch(() => {})
         .finally(() => { if (gen === this._gen) for (const at of batch) this._rows.delete(`${key}@${at.toFixed(6)}`); });
     }
+  }
+
+  _wantLive(nodeId, opts, key) {
+    this._livePending.set(key, (this._livePending.get(key) || 0) + 1);
+    const seq = this._liveSeq.get(key) || [0, 0];
+    this._liveSeq.set(key, seq);
+    this._queue.push({ nodeId, opts: { ...opts, at: this.effectiveTime(nodeId) }, key, live: true, seq: ++seq[0] });
+    this._schedule();
+  }
+
+  _liveDone(key) {
+    const n = (this._livePending.get(key) || 1) - 1;
+    if (n > 0) this._livePending.set(key, n); else this._livePending.delete(key);
   }
 
   _want(nodeId, opts, at, key) {
@@ -598,13 +636,27 @@ export class RemoteEngine extends Graph {
         if (gen !== this._gen) return;
         r.frames.forEach((f, i) => {
           const b = group[i];
-          if (b.live) { this._live.set(b.key, f); this._liveAt = performance.now(); }
-          else this._pre.set(`${b.key}@${b.opts.at.toFixed(6)}`, f);
-          this._inflight.delete(b.key);
+          if (b.live) {
+            this._liveDone(b.key);
+            const seq = this._liveSeq.get(b.key);
+            if (!seq || b.seq <= seq[1]) return;
+            seq[1] = b.seq;
+            this._live.set(b.key, f);
+            this._liveAt = performance.now();
+            const q = this._fresh.get(b.key) || [];
+            q.push(f);
+            if (q.length > FRESH_MAX) q.splice(0, q.length - FRESH_MAX);
+            this._fresh.set(b.key, q);
+          } else {
+            this._pre.set(`${b.key}@${b.opts.at.toFixed(6)}`, f);
+            this._inflight.delete(b.key);
+          }
         });
         this._trim();
       })
-      .catch(() => { if (gen === this._gen) for (const b of group) this._inflight.delete(b.key); })
+      .catch(() => {
+        if (gen === this._gen) for (const b of group) { if (b.live) this._liveDone(b.key); else this._inflight.delete(b.key); }
+      })
       .finally(() => {
         if (gen === this._gen) for (const b of group) if (!b.live) this._rows.delete(`${b.key}@${b.opts.at.toFixed(6)}`);
       });
@@ -622,6 +674,9 @@ export class RemoteEngine extends Graph {
     this._live.clear();
     this._pre.clear();
     this._inflight.clear();
+    this._livePending.clear();
+    this._liveSeq.clear();
+    this._fresh.clear();
     this._rows.clear();
     this._queue.length = 0;
     this._gen++;
