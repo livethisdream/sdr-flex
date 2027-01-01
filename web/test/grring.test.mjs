@@ -86,3 +86,30 @@ test('scrubbing back reads exactly what played live', { skip }, async (t) => {
   const scrubbed = gr.e._readIQ(gr.tu, at, count);
   assert.deepEqual(Array.from(scrubbed), Array.from(played));
 });
+
+test('a Pluto\'s twelve-bit samples go through GNU Radio, at the JS engine\'s level', { skip }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grring-'));
+  const ring = new Ring({ path: path.join(dir, 'ring.cs12'), format: 'cs12', sampleRate: FS, centerHz: CENTER, seconds: 1 });
+  const n = Math.round(FS * 2.6), buf = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * TONE * i) / FS;
+    buf.writeInt16LE(Math.round(1024 * Math.cos(a)), i * 4);
+    buf.writeInt16LE(Math.round(1024 * Math.sin(a)), i * 4 + 2);
+  }
+  ring.write(buf);
+  const w = new GrWorker();
+  t.after(() => { w.stop(); ring.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const read = [];
+  for (const e of [new GrEngine({ latency: false }, w), new MockEngine({ latency: false })]) {
+    await e.createSession(); await e.openCapture(ring);
+    const tu = e.node((await e.addNode({ parent: e.root.id, op: 'core.tuner', selection: { f0: CENTER + 15_000, f1: CENTER + 35_000 }, at: 2.2 })).id);
+    const count = Math.round(tu.out.sampleRate * 0.3);
+    if (e.prepare && e.grStats) await e.prepare(tu.id, 2.15, 0.3);
+    const hits = e.grStats && e.grStats.hits;
+    read.push(e._readIQ(tu, 2.15, count));
+    if (e.grStats) assert.equal(e.grStats.hits - hits, 1, 'the read came from GNU Radio blocks');
+  }
+  let worst = 0;
+  for (let i = 0; i < read[0].length; i++) worst = Math.max(worst, Math.abs(read[0][i] - read[1][i]));
+  assert.ok(worst < 1e-3, `differs by ${worst}`);
+});

@@ -109,9 +109,10 @@ no `Dockerfile.radio`. Set `SDRFLEX_PLUTO_HOST` if the board is somewhere other 
 default address — behind a port forward, or given a real address on your network.
 
 It is also the only driver that **retunes without restarting**: a frequency is an
-attribute write rather than a new command line, so the stream keeps running and the ring
-keeps its history. Every other driver here loses a second of air and everything recorded
-to change frequency, because that is what killing and respawning costs.
+attribute write rather than a new command line, so the stream keeps running. Every
+other driver here loses a second of air to change frequency, because that is what killing
+and respawning costs. The recording starts over on all of them, because one recording has
+one center frequency.
 
 The second Pluto entry, via libiio, is kept for the cases the socket cannot reach — a
 board in pure USB mode rather than its ethernet gadget.

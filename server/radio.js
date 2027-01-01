@@ -57,8 +57,8 @@ export const DRIVERS = {
   // plain container, and on a phone under Termux.
   //
   // It also retunes without restarting, because a frequency is an attribute write
-  // rather than a new command line. Every other driver here loses its history to change
-  // frequency; this one does not.
+  // rather than a new command line. Every other driver here loses a second of air to
+  // change frequency; this one does not. The recording starts over on all of them.
   pluto: {
     name: 'ADALM-PLUTO',
     native: 'pluto',
@@ -201,6 +201,12 @@ export function list() {
     maxRate: d.maxRate,
   }));
 }
+
+/**
+ * Buffers to drop after a retune in place: libiio queues four by default and one more may
+ * be on its way, all filled at the old frequency. At 2 MS/s that is 82 ms.
+ */
+const STALE_BUFFERS = 5;
 
 /**
  * A running radio: a process, a ring it fills, and the tuning it was started with.
@@ -348,6 +354,7 @@ export class Radio extends EventEmitter {
       started = await src.start(t, (buf) => {
         if (!this.ring || this.native !== src) return;
         if (this.status !== 'running') { this.status = 'running'; this.emit('status', this.status); }
+        if (this._stale > 0) { this._stale--; return; }
         this.ring.write(buf);
       });
     } catch (err) {
@@ -360,13 +367,19 @@ export class Radio extends EventEmitter {
     // The board tells us its format; the ring has to be made with that rather than with
     // what the table guessed, or a twelve-bit sample is read as a sixteen-bit one.
     this.formatOverride = started.format;
-    this.ring = new Ring({
-      path: path.join(this.ringDir, `sdrflex-ring-${process.pid}-${Date.now()}.iq`),
-      format: started.format, sampleRate: t.sampleRate, centerHz: t.centerHz,
-      seconds: this.ringSeconds, label: this.label,
-    });
+    this.ring = this._newRing(started.format, t);
     this.log(`${d.name} streaming at ${(t.sampleRate / 1e6).toFixed(3)} MS/s, ${started.format}`);
     return this;
+  }
+
+  /** A fresh recording for a native driver. The count keeps two in one millisecond apart. */
+  _newRing(format, t) {
+    this._rings = (this._rings || 0) + 1;
+    return new Ring({
+      path: path.join(this.ringDir, `sdrflex-ring-${process.pid}-${Date.now()}-${this._rings}.iq`),
+      format, sampleRate: t.sampleRate, centerHz: t.centerHz,
+      seconds: this.ringSeconds, label: this.label,
+    });
   }
 
   /** Retune in place, when the driver can. Only the native ones can. */
@@ -375,7 +388,15 @@ export class Radio extends EventEmitter {
     const t = { ...this.tuning, ...changes };
     await this.native.tune(t);
     this.tuning = t;
-    if (this.ring) this.ring.centerHz = t.centerHz;
+    // The stream keeps running and the recording starts over (ADR-0030). One recording has
+    // one center frequency, so samples taken at the old one would be drawn under the new
+    // label, and the client opens a retuned radio at the start of what it holds.
+    const old = this.ring;
+    if (old) {
+      this.ring = this._newRing(old.format, t);
+      old.close();
+      this._stale = STALE_BUFFERS;
+    }
     return true;
   }
 
@@ -395,9 +416,9 @@ export class Radio extends EventEmitter {
   /**
    * Retune. In place where the driver allows it, by restarting where it does not.
    *
-   * The difference is visible and worth being visible: a Pluto changes frequency and
-   * keeps its history, and a dongle driven by a command line loses a second of air and
-   * everything in the ring, because that is what killing and respawning costs.
+   * Either way the recording starts over. The difference is the gap: a Pluto changes
+   * frequency with its stream still running, and a dongle driven by a command line loses
+   * a second of air, because that is what killing and respawning costs.
    */
   async retune(changes) {
     if (await this.retuneInPlace(changes)) return this;

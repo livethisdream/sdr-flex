@@ -10,7 +10,9 @@ it is the first file to read and does not have to be found.
 
 Update it at the end of a session, not the start of the next one.
 
-**Last updated:** 2026-10-27 (an assistant on the box answers questions about what is on screen; frames can be compared, URH-style, on any framer; out to other people: the hosted copy opens real example captures, and the full image is published, public, at `ghcr.io/livethisdream/sdr-flex`; the server finds GNU Radio on its own and uses any installation, checked with radioconda)
+**Last updated:** 2027-01-01 (retuning a Pluto starts the recording over, where it had shown the old frequency's samples under the new label)
+
+Previous: 2026-10-27 (an assistant on the box answers questions about what is on screen; frames can be compared, URH-style, on any framer; out to other people: the hosted copy opens real example captures, and the full image is published, public, at `ghcr.io/livethisdream/sdr-flex`; the server finds GNU Radio on its own and uses any installation, checked with radioconda)
 
 Previous: 2026-10-18 (the first real radio: a Pluto on a TX1→RX1 loopback. Two driver bugs the mock hid, fixed; the spectrum read 6 dB low under Hann, fixed on its own branch; how to run the whole suite)
 
@@ -260,12 +262,17 @@ installer. It is not a USB device to claim; it is a USB-ethernet gadget on
 `192.168.2.1` with `iiod` on port 30431, and the driver is a socket.
 
 - **It retunes without restarting**, which no other driver here does. A frequency is an
-  attribute write, so the stream keeps running and the ring keeps its history. Every
-  process-based driver loses a second of air and everything recorded.
+  attribute write, so the stream keeps running, where every process-based driver loses a
+  second of air. The recording starts over either way (ADR-0030). Until 2027-01-01 the
+  Pluto's did not, and the client, which opens a retuned radio at the start of what it
+  holds, showed the old frequency's samples under the new label.
 - **Two connections, not one.** A `READBUF` blocks on the server until the buffer fills,
   so a control command down the same socket has its reply eaten by the read already
   waiting. The symptom was a retune reporting an unintelligible answer and a session
   that never recovered. The stream gets one link and everything else the other.
+- **Its samples go through GNU Radio** as of 2027-01-01. The engine's list of formats had no
+  `cs12`, so every channel on a live Pluto fell to the JS engine without a word, and the
+  session's closing line read "0 blocks".
 - **The sample format is read off the device, not assumed.** A Pluto declares
   `le:S12/16>>0` — twelve significant bits in a sixteen-bit word — so full scale is
   2048. Reading it as `cs16` fails silently by making every signal 24 dB quiet, which

@@ -7,6 +7,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -14,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { serve } from './support/mock-iiod.mjs';
 import { Iiod, parseContext, parseFormat } from '../../server/iiod.js';
 import { PlutoSource } from '../../server/pluto.js';
+import { Radio } from '../../server/radio.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const XML = path.join(HERE, 'support', 'pluto-context.xml');
@@ -144,6 +147,33 @@ test('retuning is an attribute write, not a restart', async (t) => {
   assert.ok(chunks > before, 'the stream kept running across the retune');
   assert.ok(src.running, 'and the source is still up');
   src.stop();
+});
+
+test('a retune starts the recording over, with the stream still up', async (t) => {
+  const m = await mock(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdrflex-retune-'));
+  const radio = new Radio({ kind: 'pluto', ringSeconds: 1, ringDir: dir });
+  t.after(() => { radio.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_000_000 });
+  await new Promise((r) => setTimeout(r, 200));
+  const before = radio.ring;
+  const wrote = [];
+  const source = radio.native;
+  assert.ok(before.head > 0, 'nothing was recorded before the retune');
+
+  await radio.retune({ centerHz: 1_090_000_000 });
+  const write = radio.ring.write.bind(radio.ring);
+  radio.ring.write = (buf) => { wrote.push(radio._stale); return write(buf); };
+  assert.ok(radio._stale > 0, 'buffers filled at the old frequency would open the new recording');
+  assert.notEqual(radio.ring, before, 'samples from the old frequency stayed in the recording');
+  assert.equal(radio.ring.centerHz, 1_090_000_000);
+  assert.equal(m.attrs.get('iio:device1/OUTPUT/altvoltage0/frequency'), '1090000000');
+  assert.equal(radio.native, source, 'the board was reconnected rather than retuned');
+  assert.equal(fs.readdirSync(dir).length, 1, 'the old recording was left on disk');
+
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(radio.ring.head > 0, 'the stream stopped at the retune');
+  assert.ok(wrote.every((n) => n === 0), 'a stale buffer was recorded');
 });
 
 test('manual gain is set only when asked for', async (t) => {

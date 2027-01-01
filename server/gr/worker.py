@@ -98,7 +98,7 @@ def capture_source(path, fmt, start, count, ring=0):
     A radio's recording is a ring (server/ring.js): absolute sample i is at slot i % ring, so a
     span that crosses the end of the file is read as two pieces, joined by stream_mux.
     """
-    per = {'cf32': (COMPLEX, 1), 'cs16': (gr.sizeof_short, 2), 'cu8': (1, 2)}
+    per = {'cf32': (COMPLEX, 1), 'cs16': (gr.sizeof_short, 2), 'cs12': (gr.sizeof_short, 2), 'cu8': (1, 2)}
     if fmt not in per:
         raise ValueError(f'no GNU Radio source for {fmt} yet')
     item, k = per[fmt]
@@ -119,8 +119,8 @@ def capture_source(path, fmt, start, count, ring=0):
         raw = [blocks.file_source(item, path, False, start * k, count * k)]
     if fmt == 'cf32':
         return raw
-    if fmt == 'cs16':
-        return raw + [blocks.interleaved_short_to_complex(False, False, 32768.0)]
+    if fmt in ('cs16', 'cs12'):     # a Pluto's: twelve bits in a sixteen-bit word, full scale 2048
+        return raw + [blocks.interleaved_short_to_complex(False, False, 2048.0 if fmt == 'cs12' else 32768.0)]
     return raw + [blocks.uchar_to_float(), blocks.add_const_ff(-127.5),
                   blocks.multiply_const_ff(1 / 127.5), 'deinterleave']
 
@@ -154,7 +154,7 @@ def tuner_chain(tb, req, k0, count):
         if start < 0:
             raise ValueError(f'span starts at {start}, before the recording')
     else:
-        per = {'cf32': 8, 'cs16': 4, 'cu8': 2}.get(req['format'], 0)
+        per = {'cf32': 8, 'cs16': 4, 'cs12': 4, 'cu8': 2}.get(req['format'], 0)
         have = os.path.getsize(req['path']) // per if per else 0
         if start < 0 or start + need > have:
             raise ValueError(f'span {start}+{need} is outside the capture (0..{have})')
