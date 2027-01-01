@@ -36,7 +36,7 @@
         <div class="wholehead" id="wholehead" hidden></div>
         <button class="wholebtn" id="wholebtn" title="hold the whole capture still as a map (w)">whole</button>
         <div class="selbox" id="selbox" hidden></div>
-        <div class="stagehint" id="stagehint" hidden>drag across the waterfall to pick out a signal</div>
+        <div class="tour" id="tour" role="dialog" aria-label="tutorial" hidden></div>
         <div id="cbar-wrap" title="drag to set the dB range">
           <div class="cbar" id="cbar"></div>
           <span class="cb-l" id="cb-hi"></span>
@@ -83,6 +83,8 @@
   </div>
 
   <div class="dock">
+    <!-- A live radio's saved frequencies, one tap each. Empty and hidden otherwise. -->
+    <div class="stops" id="stops" hidden></div>
     <!-- One pill, two runs. The earlier measurement's conclusion was that "the only real
          problem at the bottom is that there are two pills" — putting them side by side
          halves the height and leaves that untouched. They share the pill and are told
@@ -108,6 +110,7 @@
              are reading a path. It rode the breadcrumb because that row always exists;
              so does this one, and this one is already where the things you set and then
              forget live. -->
+        <button id="help" class="themebtn" title="show the tutorial" aria-label="show the tutorial">?</button>
         <button id="theme" class="themebtn" title="theme" aria-label="theme">◐</button>
       </span>
     </div>

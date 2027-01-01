@@ -265,7 +265,7 @@ export const METHODS = {
     this.radio = radio;
     const root = await this.engine.openRadio(radio);
     return { root: root.id, label: radio.label, format: radio.format,
-             sampleRate: radio.sampleRate, centerHz: radio.centerHz };
+             sampleRate: radio.sampleRate, centerHz: radio.centerHz, gain: radio.tuning.gain ?? null };
   },
 
   async stopRadio() {
@@ -310,6 +310,14 @@ export const METHODS = {
     // restarts and the ring starts over. Saying so is better than a knob that looks
     // continuous and silently throws away everything behind it.
     const n = this.engine.node(nodeId);
+    // A radio's gain, where `null` is automatic. A driver that retunes in place sets it on
+    // the running stream and keeps the recording; one that restarts starts over, as a retune does.
+    if (this.radio && n && n.op === 'core.source' && key === 'gain') {
+      const inPlace = !!this.radio.native;
+      await this.radio.retune({ gain: value == null ? null : Number(value) });
+      if (!inPlace) await this.engine.openRadio(this.radio);
+      return { rebuilt: !inPlace, retuned: !inPlace };
+    }
     if (this.radio && n && n.op === 'core.source' && (key === 'centerHz' || key === 'sampleRate')) {
       await this.radio.retune({ [key]: value });
       await this.engine.openRadio(this.radio);

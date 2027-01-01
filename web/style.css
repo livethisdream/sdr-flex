@@ -342,7 +342,7 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
  * and there they stack again.
  */
 .dock {
-  display:flex; justify-content:center;
+  display:flex; flex-direction:column; align-items:center; gap:.4rem;
   padding:.55rem .7rem .7rem; background:var(--ground);
 }
 /* The pill is the container; the transport and the strip are runs inside it and carry no
@@ -472,7 +472,7 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
  * controls back in the sequence the desktop bar has always had. */
 .tgroup { display:contents; }
 #back { order:1; } #play { order:2; } #fwd { order:3; } #loop { order:4; } #clock { order:5; }
-#speed { order:6; } #listen { order:7; } #track { order:8; } #theme { order:9; }
+#speed { order:6; } #listen { order:7; } #track { order:8; } #help, #theme { order:9; }
 
 /* On a touch-sized screen — a phone, and a folding phone open — the track takes the top
  * row and the buttons the bottom one, nearest the thumb, with play in the exact middle:
@@ -917,13 +917,36 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .wholebtn.on { color:var(--accent); border-color:var(--accent); }
 .wholebtn[hidden] { display:none; }
 .stagebadge.pin { color:var(--accent); }
-.stagehint {
-  position:absolute; left:50%; top:62%; transform:translate(-50%,-50%); z-index:3;
-  font-size:.82rem; color:var(--on-stage-dim, var(--dim));
-  background:var(--stage-veil); padding:.3rem .7rem; border-radius:3px;
-  pointer-events:none; max-width:calc(100% - 32px); text-align:center;
+/* The tutorial: a card near the top of the waterfall, small enough to drag beside. */
+.tour {
+  position:absolute; left:50%; top:calc(var(--split, 34%) + 12px); transform:translateX(-50%); z-index:6;
+  width:min(340px, calc(100% - 24px)); padding:.65rem .8rem .55rem;
+  background:var(--float); color:var(--bright); border:1px solid var(--rule); border-radius:8px;
+  box-shadow:0 10px 30px -12px var(--shadow); font-size:.84rem; line-height:1.35;
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
 }
-.stagehint[hidden], .selbox:not([hidden]) ~ .stagehint { display:none; }
+.tour[hidden] { display:none; }
+.tour-n { font-family:var(--mono); font-size:.7rem; color:var(--dim); }
+.tour-t { font-weight:600; margin:.1rem 0 .2rem; }
+.tour-x { color:var(--body); }
+.tour-b { display:flex; justify-content:flex-end; gap:.4rem; margin-top:.5rem; }
+.tour-b button { padding:.2rem .7rem; border-radius:999px; border:1px solid var(--rule); color:var(--dim); }
+.tour-b .tour-next { color:var(--accent); border-color:var(--accent); }
+/* Saved stops above the bar, scrolling sideways when there are more than fit. */
+.stops {
+  display:flex; gap:.35rem; max-width:calc(100% - 1.4rem); overflow-x:auto; scrollbar-width:none;
+  padding:.1rem .2rem;
+}
+.stops::-webkit-scrollbar { display:none; }
+.stops[hidden] { display:none; }
+.stopchip {
+  flex:none; display:inline-flex; align-items:baseline; gap:.35rem;
+  padding:.25rem .65rem; border-radius:999px; font-size:.78rem;
+  background:var(--float); border:1px solid var(--rule); color:var(--bright);
+}
+.stopchip:hover { background:var(--raised); }
+.stopchip.on { border-color:var(--accent); color:var(--accent); }
+.stopf { font-family:var(--mono); font-size:.7rem; color:var(--dim); }
 .marker {
   position:absolute; top:0; bottom:0; padding:0;
   background:var(--accent-veil);
@@ -1259,3 +1282,6 @@ input.rn::placeholder { color:var(--dim); font-weight:400; }
   background:color-mix(in srgb, var(--panel) 85%, transparent); color:var(--body);
 }
 .diag.bad { color:#fff; background:#b3261e; }
+/* No room for ? in a phone's bar: measured at 390, the speed button already overlapped ▶▶ by
+   12 px on main and the ? made it 30. There the tutorial is in the drag menu. */
+@media (max-width:480px) { #help { display:none; } }
