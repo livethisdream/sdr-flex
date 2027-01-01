@@ -302,7 +302,11 @@ export class Radio extends EventEmitter {
       const s = b.toString().trim();
       if (s) { this.lastError = s.split('\n').pop(); this.log(`${d.command}: ${s}`); }
     });
+    // Both handlers belong to this process only. A restart stops the old one and starts
+    // the new one at once, and the old one's exit arrives afterward: read as the new one's,
+    // it failed every retune of a radio driven by a command line with "exited (SIGTERM)".
     proc.on('error', (e) => {
+      if (this.proc !== proc) return;
       this.status = 'failed';
       this.lastError = e.code === 'ENOENT'
         ? `${d.command} is not installed on this machine`
@@ -310,7 +314,7 @@ export class Radio extends EventEmitter {
       this.emit('status', this.status);
     });
     proc.on('exit', (code, signal) => {
-      if (this.status === 'stopped') return;          // we asked it to
+      if (this.proc !== proc || this.status === 'stopped') return;          // we asked it to
       this.status = 'failed';
       this.lastError = this.lastError || `${d.command} exited (${signal || code})`;
       this.emit('status', this.status);
@@ -391,8 +395,10 @@ export class Radio extends EventEmitter {
     // The stream keeps running and the recording starts over (ADR-0030). One recording has
     // one center frequency, so samples taken at the old one would be drawn under the new
     // label, and the client opens a retuned radio at the start of what it holds.
+    // Gain is not one of those: the same air, louder or quieter, and the history stays.
     const old = this.ring;
-    if (old) {
+    const moved = ['centerHz', 'sampleRate'].some((k) => k in changes);
+    if (old && moved) {
       this.ring = this._newRing(old.format, t);
       old.close();
       this._stale = STALE_BUFFERS;

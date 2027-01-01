@@ -205,3 +205,27 @@ test('stopping the radio takes the recording with it', async (t) => {
   assert.equal(fs.readdirSync(dir).filter((f) => /\.iq$/.test(f)).length, 0,
                'and is gone afterwards — a ring is scratch, not a capture you meant to keep');
 });
+
+test('retuning a radio run by a program restarts it, and it keeps running', async (t) => {
+  const { e } = await fixture(t);
+  await e.openRadio('synthetic', { sampleRate: 120_000, centerHz: 433_920_000 });
+  await settle(e, e.root.id, { bins: 256 });
+  // The old process's exit arrived after the new one had started and was read as the new
+  // one failing, so every retune of a command-line radio threw "exited (SIGTERM)".
+  await e.setParam(e.root.id, 'centerHz', 100_100_000, 'manual');
+  assert.equal(e.root.out.centerHz, 100_100_000);
+  assert.ok(e.isLive(), 'the radio is still running after the retune');
+  const f = await settle(e, e.root.id, { bins: 256 });
+  assert.equal(f.kind, 'spectrum', 'and still producing');
+});
+
+test('a gain change reaches the radio; on a command-line radio it restarts with the gain', async (t) => {
+  const { e } = await fixture(t);
+  const r = await e.openRadio('synthetic', { sampleRate: 120_000, centerHz: 433_920_000 });
+  assert.equal(r.gain, null, 'a radio opens on its own gain');
+  await settle(e, e.root.id, { bins: 256 });
+  const g = await e.setParam(e.root.id, 'gain', 20, 'manual');
+  assert.equal(g.rebuilt, true, 'a restart is a new recording, and the page is told so');
+  assert.equal(e.root.out.centerHz, 433_920_000, 'the gain moved the frequency');
+  assert.ok(e.isLive());
+});

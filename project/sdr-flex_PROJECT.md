@@ -10,7 +10,9 @@ it is the first file to read and does not have to be found.
 
 Update it at the end of a session, not the start of the next one.
 
-**Last updated:** 2027-01-01 (retuning a Pluto starts the recording over, where it had shown the old frequency's samples under the new label)
+**Last updated:** 2027-01-01 (for a classroom demo: saved stops, gain on a live radio, a first-time tutorial; retuning a command-line radio had always failed, fixed)
+
+Previous: 2027-01-01 (retuning a Pluto starts the recording over, where it had shown the old frequency's samples under the new label)
 
 Previous: 2026-10-27 (an assistant on the box answers questions about what is on screen; frames can be compared, URH-style, on any framer; out to other people: the hosted copy opens real example captures, and the full image is published, public, at `ghcr.io/livethisdream/sdr-flex`; the server finds GNU Radio on its own and uses any installation, checked with radioconda)
 
@@ -1900,6 +1902,26 @@ want both options." So the grid measures itself first and can then be taken over
   the readout offers PWM · NRZ · Manchester, highlights a guess from the runs in the box, and
   builds AM demod plus slicer with the grid's period, then opens the bits. On the scene: PWM,
   "SDR FLEX". Open: on a phone the Bits view's hex and text columns are off the right edge.
+- **For a live classroom demo (2027-01-01):** three additions, asked for in another thread.
+  - **Saved stops:** a row of frequencies above the bar while a radio is live, one tap to
+    retune (`web/src/stops.js`). Saved per browser; "save as a stop" on the source names the
+    current frequency, as a session is named. `?stops=FM:100.1,ADS-B:1090` hands a list to
+    another browser once and is then dropped from the address; "copy a link with these stops"
+    makes one. A stock Pluto tunes 325 MHz–3.8 GHz, so the tour's 100.1 and 162.475 MHz need
+    the board's wider range unlocked. Not yet checked on the real board.
+  - **Gain** on a live radio: auto by default, or dB. On a Pluto it is set on the running
+    stream and the recording is kept (a gain change is not a retune); on a command-line radio
+    it restarts with the new gain and the recording starts over.
+  - **A first-time tutorial** replaced the "drag across the waterfall" hint, which on a live
+    radio never went away (`web/src/tour.js`). Three steps, drag, pick, listen; doing a step
+    moves it on. Once per browser; the ? beside the theme button and "Show the tutorial" in
+    the drag menu play it again. The ? is hidden under 480 px: measured at 390, speed already
+    overlapped ▶▶ by 12 px and the ? made it 30.
+  - **Found on the way:** every retune of a command-line radio (synthetic, RTL-SDR, USRP)
+    failed with "exited (SIGTERM)". The old process's exit arrived after the new one started
+    and was read as the new one failing. Fixed, with a test.
+  - The other thread's seven GNU Radio test failures (AM, SSB, slicers) do not happen here: all
+    pass on hermes with GNU Radio 3.10.9.2. They belong to that machine, not the code.
 - **Waterfall over a slow link (2026-12-12):** over the tunnel the waterfall drew tall blocks.
   A live view had one spectrum request out at a time, and each took a 0.4 s round trip, so
   each spectrum filled about 24 rows. A view now keeps up to 16 in flight (`LIVE_INFLIGHT`),

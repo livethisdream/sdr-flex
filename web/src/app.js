@@ -31,6 +31,8 @@ import { CRCS } from './frames.js';
 import * as resume from './resume.js';
 import * as recent from './recent.js';
 import * as sessions from './sessions.js';
+import * as stops from './stops.js';
+import { Tour, tourSeen } from './tour.js';
 
 // The stream kinds Identify has anything to say about.
 //
@@ -220,6 +222,20 @@ class App {
     this._tmax = 0;                       // the furthest the session has played to
     this.split = 0.34;
     this.theme = 'auto';
+    this.store = (() => { try { return localStorage; } catch { return null; } })();
+    this.tour = new Tour($('#tour'), this.store);
+    this.radioGain = null;                // a live radio's gain in dB; null is the radio's own
+    this.stops = stops.loadStops(this.store);
+    // A link with `?stops=` hands over a list, once: it is taken and then dropped from the
+    // address, so a reload does not undo a stop saved or forgotten since.
+    const given = new URLSearchParams(location.search).get('stops');
+    if (given != null) {
+      this.stops = stops.parseStops(given);
+      stops.saveStops(this.store, this.stops);
+      const u = new URL(location.href);
+      u.searchParams.delete('stops');
+      history.replaceState(null, '', u);
+    }
     try { const t = localStorage.getItem('sdrflex.theme'); if (t) this.theme = t; } catch (_) { /* private mode */ }
     try { const v = parseFloat(localStorage.getItem('sdrflex.split')); if (v > 0) this.split = v; } catch (_) { /* private mode */ }
     this._specAcc = 0;
@@ -1116,9 +1132,12 @@ class App {
     $('#pane-stream').hidden = v !== 'Stream';
     $('#pane-bytes').hidden = v !== 'Bytes';
     $('#pane-grid').hidden = v !== 'Grid';
-    // The empty state docs/08 allows: gone the moment anything hangs off the source.
+    // The first time anything is on screen, the tutorial. Once per browser; ? plays it again.
     const root = this.engine.root;
-    $('#stagehint').hidden = !(root && this.current === root.id && !this.engine.children(root.id).length);
+    if (!this._tourChecked && root && v === 'Spectrum') {
+      this._tourChecked = true;
+      if (!tourSeen(this.store)) this.tour.show();
+    }
     if (v === 'Spectrum' || both) {
       // The waterfall holds rows for one node at a time, and this pane no longer belongs
       // to one node: a demodulator's baseband spectrum draws here too. Changing tabs can
@@ -1518,6 +1537,23 @@ class App {
           : { key: 'centerHz', label: 'center', unit: 'MHz', type: 'ro', value: n.out.centerHz, fmt: fmtHz },
         { key: 'sampleRate', label: 'rate', unit: 'kS/s', type: 'ro', value: n.out.sampleRate,
           fmt: (v) => (v / 1e3).toFixed(0) });
+      if (live) {
+        const g = this.radioGain;
+        nodeCells.push(
+          { key: 'radiogain', label: 'gain', unit: g == null ? '' : 'dB', type: 'num',
+            value: g == null ? (this._gainManual ?? 30) : g,
+            fmt: (v) => (this.radioGain == null ? 'auto gain' : String(Math.round(v))),
+            step: 0.1, min: 0, max: 70, integer: true,
+            canAuto: true, mode: g == null ? 'auto' : 'manual', autoNote: 'the radio sets its own' },
+          // Named the way a session is, by typing it: this tool has no dialogs.
+          { key: 'stopname', label: 'save as a stop', unit: '', type: 'text', commit: 'enter',
+            placeholder: 'name this frequency', value: '',
+            fmt: () => 'save as a stop…', hint: 'type a name and press enter; the stop appears above the bar' });
+        if (this.stops.length) {
+          nodeCells.push({ key: 'forgetstop', label: 'forget a stop…', type: 'action', value: '' },
+                         { key: 'sharestops', label: 'copy a link with these stops', type: 'action', value: '' });
+        }
+      }
       // Where a source comes from belongs with the facts about the one you have.
       // This one is always offered, because a file on your own machine needs no server:
       // it is the same dialog the drop gesture saves you from, for when you would rather
@@ -1785,6 +1821,7 @@ class App {
     }
 
     this.strip.render(groups);
+    this.renderStops();
     this.strip.onScrub = (g, k, v) => this.onParam(g, k, v);
     this.strip.onMode = (g, k, mode) => this.onMode(g, k, mode);
     this.strip.onAction = (g, k, e) => {
@@ -1794,6 +1831,8 @@ class App {
       if (k === 'example') this.openExamples(x, y);
       if (k === 'radio') this.openRadios(x, y);
       if (k === 'stopradio') this.stopRadio();
+      if (k === 'forgetstop') this.openForgetStop(x, y);
+      if (k === 'sharestops') this.shareStops();
       if (k === 'sessions') this.openSessions(x, y);
       if (k === 'rename') this.beginRename(this.current);
       if (k === 'unname') this.commitRename(this.current, '');
@@ -1844,6 +1883,8 @@ class App {
     // capture is this" already lives.
     if (key === 'session') { await this.saveSession(value); return; }
     if (key === 'saverecipe') { if (String(value).trim()) await this.exportGrc('recipe', value); return; }
+    if (key === 'stopname') { this.saveStop(value); return; }
+    if (key === 'radiogain') { this.setRadioGain(value); return; }
     const n = this.node();
     if (!n.params[key]) return;
     if (n.out.kind === 'audio' && key === 'volume') this.mixer.setVolume(n.id, value);
@@ -1889,6 +1930,7 @@ class App {
   }
 
   async onMode(group, key, mode) {
+    if (key === 'radiogain') { this.setRadioGain(mode === 'auto' ? null : (this._gainManual ?? 30)); return; }
     if (group === 'view') {
       if (key === 'dbMin' || key === 'dbMax') {
         this.vp(this.current).dbAuto = mode === 'auto';
@@ -1937,7 +1979,12 @@ class App {
       // A node that is itself a recipe (CW) says so in the list, as the chain recipes do.
       const marked = rows.map((o) => ((this.engine.recipes || []).some((r) => r.kind === 'node' && r.node === o.id)
         ? { ...o, recipe: true } : o));
-      this.menu.open(x, y, marked.concat(recipes.map((r) => ({ ...r, recipe: true }))), (opId) => {
+      const help = [{ id: '__tour', name: 'Show the tutorial', group: 'Help', rank: 1e9,
+                      hint: 'the three steps this starts with: drag, pick, listen' }];
+      this.tour.saw('menu');
+      this.menu.open(x, y, marked.concat(recipes.map((r) => ({ ...r, recipe: true })), help), (opId) => {
+        if (opId === '__tour') { this.tour.show(); return; }
+        this.tour.saw('added');
         if (opId === '__identify') { this.openIdentify(x, y); return; }
         if (opId === '__ask') { this.openAsk(); return; }
         if (opId.startsWith('__recipe:')) { this.applyRecipe(opId.slice(9), selection); return; }
@@ -3001,7 +3048,8 @@ class App {
       this.notify(`starting ${d.name}…`, 20000);
       try {
         this.mixer.removeAll();
-        await this.engine.openRadio(kind, { ...d.defaults, centerHz });
+        const r = await this.engine.openRadio(kind, { ...d.defaults, centerHz });
+        this.radioGain = r && r.gain != null ? r.gain : null;
         this.afterOpen();
         this.notify(`${d.name} · ${(this.engine.capture.sampleRate / 1e6).toFixed(3)} MS/s` +
                     ` · ${(this.engine.capture.centerHz / 1e6).toFixed(4)} MHz · recording`);
@@ -3010,6 +3058,83 @@ class App {
       }
       this.metrics.endOp();
     });
+  }
+
+  // ── stops and gain, for a live radio ─────────────────────────────────────
+  /** A row of saved frequencies above the bar, shown while a radio is live. One tap retunes. */
+  renderStops() {
+    const el = $('#stops');
+    const live = !!(this.engine.isLive && this.engine.isLive() && this.engine.root);
+    el.hidden = !live || !this.stops.length;
+    if (el.hidden) { el.innerHTML = ''; return; }
+    const at = this.engine.root.out.centerHz;
+    el.innerHTML = this.stops.map((s) =>
+      `<button class="stopchip${s.hz === at ? ' on' : ''}" data-hz="${s.hz}" title="tune to ${stops.mhzLabel(s.hz)}">` +
+      `${attr(s.name)}<span class="stopf">${+(s.hz / 1e6).toFixed(3)}</span></button>`).join('');
+    for (const b of el.querySelectorAll('.stopchip')) {
+      b.addEventListener('click', () => this.tuneTo(Number(b.dataset.hz)));
+    }
+  }
+
+  async tuneTo(hz) {
+    const root = this.engine.root;
+    if (!root || !(this.engine.isLive && this.engine.isLive()) || root.out.centerHz === hz) return;
+    clearTimeout(this._retune);
+    this.notify(`retuning to ${(hz / 1e6).toFixed(4)} MHz — history starts over`, 6000);
+    try {
+      await this.engine.setParam(root.id, 'centerHz', hz, 'manual');
+      this.afterOpen();
+    } catch (err) { this.notify(`could not retune: ${err.message}`, 9000); }
+  }
+
+  saveStop(name) {
+    const root = this.engine.root;
+    if (!root) return;
+    this.stops = stops.addStop(this.stops, name, root.out.centerHz);
+    stops.saveStops(this.store, this.stops);
+    this.notify(`saved ${stops.mhzLabel(root.out.centerHz)} as a stop`);
+    this.renderStrip();
+  }
+
+  openForgetStop(x, y) {
+    const ops = this.stops.map((s) => ({ id: String(s.hz), name: s.name, group: '', hint: stops.mhzLabel(s.hz) }));
+    this.menu.open(x != null ? x : innerWidth / 2, y != null ? y : innerHeight - 120, ops, (id) => {
+      this.stops = stops.removeStop(this.stops, Number(id));
+      stops.saveStops(this.store, this.stops);
+      this.renderStrip();
+    });
+  }
+
+  async shareStops() {
+    const u = new URL(location.href);
+    u.search = '';
+    u.hash = '';
+    u.searchParams.set('stops', stops.formatStops(this.stops));
+    try {
+      await navigator.clipboard.writeText(u.href);
+      this.notify('copied a link that gives another browser these stops');
+    } catch { this.notify(u.href, 20000); }
+  }
+
+  /**
+   * A live radio's gain. `null` is the radio's own control. A scrub fires many times on its
+   * way to a value, so the readout follows at once and the radio once the pointer stops.
+   */
+  setRadioGain(v) {
+    this.radioGain = v == null ? null : Math.round(v);
+    if (v != null) this._gainManual = this.radioGain;
+    this.renderStrip();
+    clearTimeout(this._gainTimer);
+    this._gainTimer = setTimeout(async () => {
+      const root = this.engine.root;
+      if (!root) return;
+      try {
+        const r = await this.engine.setParam(root.id, 'gain', this.radioGain, 'manual');
+        this.notify(this.radioGain == null ? 'gain: the radio sets its own' : `gain: ${this.radioGain} dB`);
+        // A radio that restarts to change its gain starts its recording over, as a retune does.
+        if (r && r.rebuilt) this.afterOpen();
+      } catch (err) { this.notify(`could not set the gain: ${err.message}`, 9000); }
+    }, 450);
   }
 
   async stopRadio() {
@@ -4599,6 +4724,7 @@ class App {
 
     const MODES = ['auto', 'light', 'dark'];
     this.setTheme(this.theme);
+    $('#help').addEventListener('click', () => this.tour.show());
     $('#theme').addEventListener('click', () => {
       this.setTheme(MODES[(MODES.indexOf(this.theme) + 1) % MODES.length]);
       this.renderStage();

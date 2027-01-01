@@ -176,6 +176,27 @@ test('a retune starts the recording over, with the stream still up', async (t) =
   assert.ok(wrote.every((n) => n === 0), 'a stale buffer was recorded');
 });
 
+test('a gain change sets the gain on the running stream and keeps the recording', async (t) => {
+  const m = await mock(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdrflex-gain-'));
+  const radio = new Radio({ kind: 'pluto', ringSeconds: 1, ringDir: dir });
+  t.after(() => { radio.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_000_000 });
+  await new Promise((r) => setTimeout(r, 100));
+  const ring = radio.ring, source = radio.native;
+  assert.equal(m.attrs.get('iio:device1/INPUT/voltage0/gain_control_mode'), 'slow_attack');
+
+  await radio.retune({ gain: 30 });
+  assert.equal(radio.ring, ring, 'a gain change threw the recording away');
+  assert.equal(radio.native, source, 'the board was reconnected to change its gain');
+  assert.equal(m.attrs.get('iio:device1/INPUT/voltage0/gain_control_mode'), 'manual');
+  assert.equal(Number(m.attrs.get('iio:device1/INPUT/voltage0/hardwaregain')), 30);
+  assert.equal(radio.tuning.centerHz, 100_100_000, 'the frequency moved with the gain');
+
+  await radio.retune({ gain: null });
+  assert.equal(m.attrs.get('iio:device1/INPUT/voltage0/gain_control_mode'), 'slow_attack', 'automatic did not come back');
+});
+
 test('manual gain is set only when asked for', async (t) => {
   const m = await mock(t);
   const src = new PlutoSource({ host: '127.0.0.1', port: PORT });
