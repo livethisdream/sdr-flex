@@ -270,6 +270,9 @@ installer. It is not a USB device to claim; it is a USB-ethernet gadget on
   so a control command down the same socket has its reply eaten by the read already
   waiting. The symptom was a retune reporting an unintelligible answer and a session
   that never recovered. The stream gets one link and everything else the other.
+- **Its samples go through GNU Radio** as of 2027-01-01. The engine's list of formats had no
+  `cs12`, so every channel on a live Pluto fell to the JS engine without a word, and the
+  session's closing line read "0 blocks".
 - **The sample format is read off the device, not assumed.** A Pluto declares
   `le:S12/16>>0` — twelve significant bits in a sixteen-bit word — so full scale is
   2048. Reading it as `cs16` fails silently by making every signal 24 dB quiet, which

@@ -49,7 +49,7 @@ const AHEAD_S = 1.0;
 // is asked for again.
 const RETRY_S = 0.3;
 const MAX_BLOCKS = 64;
-const FORMATS = new Set(['cf32', 'cs16', 'cu8']);
+const FORMATS = new Set(['cf32', 'cs16', 'cs12', 'cu8']);
 const captureIds = new WeakMap();
 let captureCount = 0;
 const captureId = (c) => {
