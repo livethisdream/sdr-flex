@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { serve } from './support/mock-iiod.mjs';
 import { Iiod, parseContext, parseFormat } from '../../server/iiod.js';
 import { PlutoSource } from '../../server/pluto.js';
-import { Radio } from '../../server/radio.js';
+import { Radio, DRIVERS } from '../../server/radio.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const XML = path.join(HERE, 'support', 'pluto-context.xml');
@@ -154,7 +154,7 @@ test('a retune starts the recording over, with the stream still up', async (t) =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdrflex-retune-'));
   const radio = new Radio({ kind: 'pluto', ringSeconds: 1, ringDir: dir });
   t.after(() => { radio.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
-  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_000_000 });
+  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_400_000 });
   await new Promise((r) => setTimeout(r, 200));
   const before = radio.ring;
   const wrote = [];
@@ -181,7 +181,7 @@ test('a gain change sets the gain on the running stream and keeps the recording'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdrflex-gain-'));
   const radio = new Radio({ kind: 'pluto', ringSeconds: 1, ringDir: dir });
   t.after(() => { radio.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
-  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_000_000 });
+  await radio.start({ host: '127.0.0.1', port: PORT, centerHz: 100_100_000, sampleRate: 2_400_000 });
   await new Promise((r) => setTimeout(r, 100));
   const ring = radio.ring, source = radio.native;
   assert.equal(m.attrs.get('iio:device1/INPUT/voltage0/gain_control_mode'), 'slow_attack');
@@ -292,4 +292,12 @@ test('a board in its usual state is left alone', async (t) => {
   src.stop();
   assert.ok(!m.log.some((l) => l.startsWith('WRITE') && /filter_fir_en|ensm_mode/.test(l)),
     'nothing written to the filter or the state machine');
+});
+
+test('the Pluto opens by default at a rate the board takes with its filter off', () => {
+  // Without the FIR filter, which reclaim() turns off, a real AD9363 lists
+  // [2083333 1 30720000] and refuses 2 MS/s.
+  const d = DRIVERS.pluto;
+  assert.ok(d.minRate >= 2_083_333, `minRate ${d.minRate}`);
+  assert.ok(d.defaults.sampleRate >= d.minRate, `default ${d.defaults.sampleRate}`);
 });
