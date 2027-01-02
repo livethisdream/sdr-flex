@@ -66,9 +66,11 @@ export const DRIVERS = {
     // The board's own address out of the box. Overridable because it is not always
     // reachable there: behind a WSL port forward, or on a network where it has been
     // given a real address, the Pluto is somewhere else entirely.
-    defaults: { sampleRate: 2_000_000, centerHz: 433_920_000, gain: null,
+    defaults: { sampleRate: 2_400_000, centerHz: 433_920_000, gain: null,
                 host: process.env.SDRFLEX_PLUTO_HOST || '192.168.2.1' },
-    minRate: 520_833, maxRate: 61_440_000,
+    // The board goes lower only with a FIR filter on, and `reclaim` turns it off; below
+    // this the AD9363 refuses the write with "invalid argument".
+    minRate: 2_083_334, maxRate: 61_440_000,
     blurb: 'over its own network interface — nothing to install',
   },
 
