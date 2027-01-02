@@ -22,7 +22,8 @@ VOLUME /captures
 ENV SDRFLEX_CAPTURES=/captures \
     SDRFLEX_PORT=8722 \
     SDRFLEX_BIND=0.0.0.0 \
-    SDRFLEX_RINGS=/rings
+    SDRFLEX_RINGS=/rings \
+    SDRFLEX_BROWSE=home=/browse
 
 # Inside a container 0.0.0.0 means "this container's network namespace", not "every
 # interface on the host". What the host exposes is decided by the port publish, and

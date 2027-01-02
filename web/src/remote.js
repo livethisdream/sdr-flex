@@ -228,6 +228,11 @@ export class RemoteEngine extends Graph {
     return r.captures;
   }
 
+  /** One folder the box may browse read-only (SDRFLEX_BROWSE); no path, its roots. */
+  async browseFolder(path) {
+    return this.call('browseFolder', { path: path || null });
+  }
+
   /** The decoder sources the box keeps, for this tab to load and run. */
   async listPlugins() {
     const r = await this.call('listPlugins');
