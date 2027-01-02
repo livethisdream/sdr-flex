@@ -652,7 +652,7 @@ class App {
     const onRoot = this.channel === root.id;
     let html =
       `<button class="dev${onRoot ? ' cur' : ''}" data-id="${root.id}" title="${attr(root.label)}">` +
-      `<span class="live${this.engine.capture ? ' file' : ''}"></span>${root.label}</button>`;
+      `<span class="live${this.engine.capture ? ' file' : ''}"></span>${root.label}<span class="caret" aria-hidden="true">▾</span></button>`;
 
     for (const n of ancestors) {
       if (n.id === root.id) continue;
@@ -670,8 +670,22 @@ class App {
     el.innerHTML = html;
     // The source's parameters left the bar, so this is where they are now.
     const dev = el.querySelector('.dev');
-    if (dev) this.wireSummon(dev, (x, y) => this.openSettings(root.id, x, y));
-    for (const b of el.querySelectorAll('[data-id]')) {
+    if (dev) {
+      this.wireSummon(dev, (x, y) => this.openSettings(root.id, x, y));
+      // A left click was only "back to the whole band", and the source's menu was behind a
+      // right click nobody finds. Away from the band it still goes back — the one-click way
+      // home — and on the band, where going back does nothing, it opens the menu; again, it
+      // closes it. Read before the popover's own outside-press handler has closed it.
+      let wasOpen = false;
+      dev.addEventListener('pointerdown', () => { wasOpen = !this.strip.pop.hidden; });
+      dev.addEventListener('click', () => {
+        if (this.channel !== root.id) { this.goChannel(root.id); return; }
+        if (wasOpen) { this.strip.closePop(); return; }
+        const r = dev.getBoundingClientRect();
+        this.openSettings(root.id, r.left, r.bottom);
+      });
+    }
+    for (const b of el.querySelectorAll('[data-id]:not(.dev)')) {
       b.addEventListener('click', () => this.goChannel(b.dataset.id));
     }
     this.wireRemove(el);
@@ -4482,6 +4496,9 @@ class App {
         }
         // The release of a hold that already opened a node's menu is not a tap.
         if (performance.now() - this._summonedAt < 800) return;
+        // A run of one has nothing folded away; dropping it down would only show the same
+        // entry again and swallow the tap that was meant for it — the source's chip, on the band.
+        if (el.querySelectorAll('[data-id], [data-k]').length <= 1) return;
         e.preventDefault(); e.stopPropagation();
         close();
         const path = el.parentElement.getBoundingClientRect();

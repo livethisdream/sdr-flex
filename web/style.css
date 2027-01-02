@@ -158,6 +158,9 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .dev .live { width:6px; height:6px; border-radius:50%; background:var(--ok); box-shadow:0 0 7px var(--ok); flex:none; }
 /* a file is not live — it is a fixed length of past, and the dot should not pretend */
 .dev .live.file { background:var(--dim); box-shadow:none; border-radius:1px; }
+/* On the band, a click opens the source's menu; elsewhere it goes back, and the caret waits. */
+.dev .caret { font-family:var(--sans); font-size:.62rem; color:var(--dim); margin-left:-.15rem; }
+.dev:not(.cur) .caret { opacity:.45; }
 
 /* Oval, not square. The deck at the foot has been a 999 px pill the whole time, so the
    path row adopting it is the app settling on one shape rather than gaining a second.
