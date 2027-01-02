@@ -9,3 +9,6 @@ web/examples/
 
 # the server's one dependency, installed by `npm ci` in server/
 node_modules/
+
+# captures sent to a box from a page (server/uploads.js)
+uploads/

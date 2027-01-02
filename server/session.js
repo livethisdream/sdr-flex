@@ -39,12 +39,13 @@ export const PROTOCOL = 1;
 const CHUNK_FLOATS = 1 << 20;
 
 export class Session {
-  constructor(conn, { library, browser = null, log = () => {}, ringDir, pluginDir, sessions = false, recipeDir = null } = {}) {
+  constructor(conn, { library, browser = null, uploads = null, log = () => {}, ringDir, pluginDir, sessions = false, recipeDir = null } = {}) {
     // Where recipes saved from the page are kept on this box, when it keeps anything.
     this.recipeDir = recipeDir;
     this.conn = conn;
     this.library = library;
     this.browser = browser;
+    this.uploads = uploads;
     // Whether this box keeps saved sessions. Said here and served over HTTP: a session
     // is a document, not a graph operation (ADR-0042), and the dispatch table below is
     // the engine's own calls and nothing else.
@@ -209,7 +210,7 @@ export const METHODS = {
   async hello() {
     const table = adapters.list();
     return { protocol: PROTOCOL, engine: 'node', captures: !!this.library, radios: true,
-             browse: !!(this.browser && this.browser.enabled),
+             browse: !!(this.browser && this.browser.enabled), upload: !!this.uploads,
              plugins: !!this.pluginDir, sessions: !!this.sessions,
              // Whether this box has an Anthropic API key, and so an assistant (ADR-0022).
              assistant: assistant.available() ? { model: assistant.MODEL } : null,
@@ -236,7 +237,10 @@ export const METHODS = {
   },
 
   async listCaptures() {
-    return { captures: this.library ? this.library.list() : [],
+    // What was sent from a page is listed with the rest, as `+name` (uploads.js).
+    const sent = this.uploads
+      ? this.uploads.library.list().map((c) => ({ ...c, id: `+${c.id}`, uploaded: true })) : [];
+    return { captures: [...(this.library ? this.library.list() : []), ...sent],
              browse: !!(this.browser && this.browser.enabled) };
   },
 
@@ -284,12 +288,14 @@ export const METHODS = {
   },
 
   async openCapture({ id }) {
-    const browsed = Browser.isId(id);
-    if (browsed ? !(this.browser && this.browser.enabled) : !this.library) {
-      throw new Error(browsed ? 'this box browses no folders' : 'this server has no capture library');
+    const browsed = Browser.isId(id), sent = typeof id === 'string' && id.startsWith('+');
+    if (sent ? !this.uploads : browsed ? !(this.browser && this.browser.enabled) : !this.library) {
+      throw new Error(sent ? 'this box takes no uploads'
+        : browsed ? 'this box browses no folders' : 'this server has no capture library');
     }
     const old = this.engine.capture;
-    const cap = browsed ? this.browser.open(id) : this.library.open(id);
+    const cap = sent ? this.uploads.library.open(id.slice(1))
+      : browsed ? this.browser.open(id) : this.library.open(id);
     const root = await this.engine.openCapture(cap);
     if (old && old.close) old.close();
     return { root: root.id };

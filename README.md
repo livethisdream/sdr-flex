@@ -59,6 +59,12 @@ place. Anyone who can reach the port can read that folder, so only do this with 
 published on `127.0.0.1`, as above, and never on a shared box. Outside Docker, the same
 thing is `SDRFLEX_BROWSE=$HOME node server/main.js`.
 
+On a box that is somewhere else, such as hermes from a phone, drop a capture on the page,
+or pick it with "Open from this computer…". It is sent to the box in pieces and opened
+there, and the library lists it under "sent from a page". That makes a copy on the box;
+add `-v sdrflex-uploads:/uploads` to keep copies past the container. Nothing the box
+already has is overwritten, and nothing removes an upload but you.
+
 A Pluto works with no extra flags, because it is a network device at `192.168.2.1`. An
 RTL-SDR is a USB device and needs `--device /dev/bus/usb`. The image is amd64 only.
 

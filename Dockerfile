@@ -23,7 +23,8 @@ ENV SDRFLEX_CAPTURES=/captures \
     SDRFLEX_PORT=8722 \
     SDRFLEX_BIND=0.0.0.0 \
     SDRFLEX_RINGS=/rings \
-    SDRFLEX_BROWSE=home=/browse
+    SDRFLEX_BROWSE=home=/browse \
+    SDRFLEX_UPLOADS=/uploads
 
 # Inside a container 0.0.0.0 means "this container's network namespace", not "every
 # interface on the host". What the host exposes is decided by the port publish, and
@@ -32,6 +33,7 @@ ENV SDRFLEX_CAPTURES=/captures \
 # own directory so it can be mounted onto a real disk when the container's writable
 # layer is somewhere you would rather not put that.
 RUN mkdir -p /rings && chown sdrflex /rings
+RUN mkdir -p /uploads && chown sdrflex /uploads
 VOLUME /rings
 
 EXPOSE 8722

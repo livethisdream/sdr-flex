@@ -352,6 +352,11 @@ RUN mkdir -p /sessions && chown sdrflex /sessions
 ENV SDRFLEX_SESSIONS=/sessions
 VOLUME /sessions
 
+# Captures sent from a page (ADR-0047). Mount a volume here to keep them past the container.
+RUN mkdir -p /uploads && chown sdrflex /uploads
+ENV SDRFLEX_UPLOADS=/uploads
+VOLUME /uploads
+
 EXPOSE 8722
 USER sdrflex
 
