@@ -21,9 +21,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Strip } from '../src/strip.js';
 
-// `_place` clamps the popover to the window, so it reads `innerWidth`. Node has no
+// `_place` clamps the popover to the window, so it reads `innerWidth` and `innerHeight`. Node has no
 // window; the browser always does. One global rather than a whole DOM.
 globalThis.innerWidth = globalThis.innerWidth ?? 1440;
+globalThis.innerHeight = globalThis.innerHeight ?? 900;
 
 /** The smallest thing `_reopen` can be asked to work on. */
 function stub({ inlinePills = [], morePills = ['view'] } = {}) {
@@ -149,4 +150,15 @@ test('closing twice does not commit twice', () => {
                  commit: (v) => { s.onScrub('node', 'session', v); s.closePop(); } };
   s.closePop();
   assert.deepEqual(got, ['work']);
+});
+
+test('the popover opens above its anchor, and below it when there is no room above', () => {
+  const pop = { style: {}, getBoundingClientRect: () => ({ width: 200, height: 120 }) };
+  const at = (top, bottom) => ({ getBoundingClientRect: () => ({ left: 20, top, bottom, width: 40, height: bottom - top }) });
+  // The bar at the foot: above, as it always was.
+  Strip.prototype._place.call({ pop }, at(700, 720));
+  assert.equal(pop.style.top, `${700 - 120 - 8}px`);
+  // The source's chip at the top: below it, not clamped over it.
+  Strip.prototype._place.call({ pop }, at(6, 33));
+  assert.equal(pop.style.top, `${33 + 8}px`);
 });

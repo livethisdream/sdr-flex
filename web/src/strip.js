@@ -238,7 +238,11 @@ export class Strip {
     const r = anchor.getBoundingClientRect();
     const pr = this.pop.getBoundingClientRect();
     this.pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pr.width - 8)) + 'px';
-    this.pop.style.top = Math.max(8, r.top - pr.height - 8) + 'px';
+    // Above, where the bar is; below when there is no room above, as from the source's
+    // chip at the top, where clamping to the edge put it over the chip that opened it.
+    const above = r.top - pr.height - 8;
+    const top = above >= 8 ? above : Math.min(r.bottom + 8, innerHeight - pr.height - 8);
+    this.pop.style.top = Math.max(8, top) + 'px';
   }
 
   openPop(gk, key, pill, keepPosition) {
