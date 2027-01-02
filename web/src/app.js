@@ -90,6 +90,7 @@ const atPointer = (x, y) => ({
 });
 
 /** Safe inside an attribute as well as in text — a name is whatever somebody typed. */
+const BROWSE_KEY = 'sdrflex.browse';
 const attr = (x) => String(x ?? '').replace(/[<>&"']/g, (c) =>
   ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtHz = (hz) => (hz / 1e6).toFixed(4);
@@ -1826,7 +1827,7 @@ class App {
     this.strip.onMode = (g, k, mode) => this.onMode(g, k, mode);
     this.strip.onAction = (g, k, e) => {
       const x = e ? e.clientX : null, y = e ? e.clientY : null;
-      if (k === 'file') $('#file').click();
+      if (k === 'file') this.openFromComputer();
       if (k === 'library') this.openLibrary(x, y);
       if (k === 'example') this.openExamples(x, y);
       if (k === 'radio') this.openRadios(x, y);
@@ -2746,6 +2747,7 @@ class App {
       this.engine = remote;
       this.remote = true;
       this.hasLibrary = !!hello.captures;
+      this.hasBrowse = !!hello.browse;
       this.hasRadios = !!hello.radios;
       this.hasPluginDir = !!hello.plugins;
       this.asker.available(this.canAsk());
@@ -2820,26 +2822,81 @@ class App {
     }));
     const px = x != null ? x : innerWidth / 2, py = y != null ? y : innerHeight - 120;
     // the menu hands back the id it was given, the same as everywhere else it is used
-    this.menu.open(px, py, ops, async (id) => {
+    this.menu.open(px, py, ops, (id) => {
       const c = caps.find((k) => k.id === id);
-      if (!c) return;
-      this.metrics.beginOp();
-      try {
-        this.mixer.removeAll();
-        await this.engine.openCapture(id);
-        recent.noteOpened(id);
-        // Which capture this is, in the terms it can be opened by again. The engine's
-        // mirror carries a capture's facts and not its library id, because nothing that
-        // draws a spectrum has ever needed one — so the window that asked for it is
-        // where it is remembered (resume.js).
-        this.openedFrom = { kind: 'library', id, label: c.label };
-        this.afterOpen(c);
-        this.notify(`${c.label} · ${(c.sampleRate / 1e6).toFixed(3)} MS/s · ${c.durationS.toFixed(2)} s` +
-                    ` · rate and center from ${c.derived}`);
-      } catch (err) {
-        this.notify(`could not open that: ${err.message}`, 8000);
-      }
-      this.metrics.endOp();
+      if (c) this.openFromBox(c);
+    });
+  }
+
+  /** Open a capture the box listed, from its library or a browsed folder. */
+  async openFromBox(c) {
+    const id = c.id;
+    this.metrics.beginOp();
+    try {
+      this.mixer.removeAll();
+      await this.engine.openCapture(id);
+      recent.noteOpened(id);
+      // Which capture this is, in the terms it can be opened by again. The engine's
+      // mirror carries a capture's facts and not its library id, because nothing that
+      // draws a spectrum has ever needed one — so the window that asked for it is
+      // where it is remembered (resume.js).
+      this.openedFrom = { kind: 'library', id, label: c.label };
+      this.afterOpen(c);
+      this.notify(`${c.label} · ${(c.sampleRate / 1e6).toFixed(3)} MS/s · ${c.durationS.toFixed(2)} s` +
+                  ` · rate and center from ${c.derived}`);
+    } catch (err) {
+      this.notify(`could not open that: ${err.message}`, 8000);
+    }
+    this.metrics.endOp();
+  }
+
+  /**
+   * "Open from this computer": the file dialog, unless the box is on this computer and
+   * has been told which folders it may read (SDRFLEX_BROWSE). Then the file is opened
+   * where it sits — a browser never tells a page a picked file's path, so the dialog
+   * could only hand the box a copy.
+   */
+  openFromComputer(x, y) {
+    if (this.remote && this.hasBrowse) this.openBrowse((this.store && this.store.getItem(BROWSE_KEY)) || null, x, y);
+    else $('#file').click();
+  }
+
+  /** One folder under SDRFLEX_BROWSE, as a menu: up, its folders, its captures. */
+  async openBrowse(where, x, y) {
+    let d;
+    try { d = await this.engine.browseFolder(where); }
+    catch (err) {
+      // A remembered folder that has since gone: start from the top instead.
+      if (where) { if (this.store) this.store.removeItem(BROWSE_KEY); return this.openBrowse(null, x, y); }
+      this.notify(`could not browse: ${err.message}`, 8000); return;
+    }
+    // One root and nothing chosen yet: that root is the only place to go.
+    if (d.path == null && d.folders.length === 1) return this.openBrowse(d.folders[0].path, x, y);
+    if (d.path && this.store) this.store.setItem(BROWSE_KEY, d.path);
+    const ops = [];
+    const shown = (where) => where.replace(/^@/, '');
+    // With one root, "all folders" is that same folder again.
+    if (d.path && (d.parent || d.roots > 1)) {
+      ops.push({ id: '__up', name: `↑ ${attr(d.parent ? shown(d.parent) : 'all folders')}`, group: attr(shown(d.path)), rank: 0,
+                 hint: 'up one folder' });
+    }
+    d.folders.forEach((f, i) => ops.push({ id: `__dir:${f.path}`, name: `${attr(f.name)}/`, group: 'Folders', rank: 1 + i }));
+    d.captures.forEach((c, i) => ops.push({
+      id: c.id,
+      name: `${attr(c.label)} — ${(c.sampleRate / 1e6).toFixed(3)} MS/s · ${c.durationS.toFixed(1)} s`,
+      group: c.sigmf ? 'SigMF' : 'guessed from the filename',
+      // Captures ahead of folders once there are any: they are what the folder was opened for.
+      rank: i < 3 ? 0.5 + i / 10 : 1000 + i,
+    }));
+    if (!d.folders.length && !d.captures.length) {
+      ops.push({ id: '__empty', name: 'no captures or folders here', group: '', stub: true });
+    }
+    const px = x != null ? x : innerWidth / 2, py = y != null ? y : innerHeight - 120;
+    this.menu.open(px, py, ops, (id) => {
+      if (id === '__up') return this.openBrowse(d.parent, px, py);
+      if (id.startsWith('__dir:')) return this.openBrowse(id.slice(6), px, py);
+      const c = d.captures.find((k) => k.id === id);
+      if (c) this.openFromBox(c);
     });
   }
 
@@ -4865,7 +4922,7 @@ class App {
       // the transport and zoom bindings, which is what keeps it out of the operation
       // table — those are matched later and do not return, so a key in both would fire
       // both, and a test asserts the two sets stay disjoint.
-      if (e.key === 'o' || e.key === 'O') { e.preventDefault(); $('#file').click(); }
+      if (e.key === 'o' || e.key === 'O') { e.preventDefault(); this.openFromComputer(); }
       // The menu draws a key on the Identify row, so there has to be one. `?` is shift
       // and the key that already opens the menu, which is the right relationship: `/`
       // asks what you can do, `?` asks what this is. Refused where Identify is not

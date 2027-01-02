@@ -18,7 +18,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { accept } from './wsserver.js';
 import { Session } from './session.js';
-import { Library } from './library.js';
+import { Library, Browser, browseRoots } from './library.js';
 import { PluginDir } from './plugindir.js';
 import * as adapters from './adapters.js';
 import { version, versionLine } from './version.js';
@@ -34,6 +34,8 @@ export const CONFIG = {
   bind: process.env.SDRFLEX_BIND || 'auto',
   webDir: process.env.SDRFLEX_WEB || path.join(HERE, '..', 'web'),
   captureDir: process.env.SDRFLEX_CAPTURES || path.join(HERE, '..', 'captures'),
+  // Folders to look through read-only, in place (library.js, Browser). Off unless set.
+  browse: browseRoots(process.env.SDRFLEX_BROWSE),
   quiet: process.env.SDRFLEX_QUIET === '1',
   // Ring recordings are scratch: sized up front, deleted when the tab goes away. On a
   // box where /tmp is a small tmpfs, sixty seconds of 2.4 MS/s cu8 is 288 MB of RAM,
@@ -241,11 +243,13 @@ export function pluginRoots(shipped, mine = [], log = () => {}) {
   return out;
 }
 
-export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, myPluginDirs = [],
+export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, myPluginDirs = [], browse = [],
                                sessionDir = sessionDirFor(captureDir) } = CONFIG) {
   const log = quiet ? () => {} : (...a) => console.log('[sdr-flex]', ...a);
   const library = captureDir && fs.existsSync(captureDir) ? new Library(captureDir) : null;
   if (!library) log(`no capture directory at ${captureDir} — the synthetic scene only`);
+  const browser = new Browser(browse);
+  for (const r of browser.roots) log(`browsing ${r.path} read-only, as "${r.name}" — anyone who can reach this port can read it`);
   const dir = pluginDir === undefined ? CONFIG.pluginDir : pluginDir;
   const roots = pluginRoots(dir, myPluginDirs, log);
   const plugins = roots.length ? new PluginDir(roots) : null;
@@ -269,7 +273,7 @@ export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, my
     if (!conn) return;
     conn.on('error', (e) => log(`socket: ${e.message}`));
     log('client connected');
-    const s = new Session(conn, { library, log, pluginDir: plugins, sessions: !!sessions,
+    const s = new Session(conn, { library, browser, log, pluginDir: plugins, sessions: !!sessions,
                                   ringDir: ringDir || CONFIG.ringDir,
                                   // Recipes saved from the page live with the sessions, which is
                                   // this box's one writable place for a person's own work.

@@ -52,7 +52,8 @@ VOLUME /captures
 ENV SDRFLEX_CAPTURES=/captures \
     SDRFLEX_PORT=8722 \
     SDRFLEX_BIND=0.0.0.0 \
-    SDRFLEX_RINGS=/rings
+    SDRFLEX_RINGS=/rings \
+    SDRFLEX_BROWSE=home=/browse
 
 # direwolf will not start without a config file on a machine with no sound card, and a
 # container is always that machine. The adapter writes one per run into a temp

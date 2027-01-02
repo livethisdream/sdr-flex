@@ -17,6 +17,7 @@
 import { MockEngine as Engine } from '../web/src/engine.js';
 import { encode, decode } from '../web/src/proto.js';
 import { Radio, list as listDrivers } from './radio.js';
+import { Browser } from './library.js';
 import * as adapters from './adapters.js';
 import { version } from './version.js';
 import { StreamOut } from './streamout.js';
@@ -38,11 +39,12 @@ export const PROTOCOL = 1;
 const CHUNK_FLOATS = 1 << 20;
 
 export class Session {
-  constructor(conn, { library, log = () => {}, ringDir, pluginDir, sessions = false, recipeDir = null } = {}) {
+  constructor(conn, { library, browser = null, log = () => {}, ringDir, pluginDir, sessions = false, recipeDir = null } = {}) {
     // Where recipes saved from the page are kept on this box, when it keeps anything.
     this.recipeDir = recipeDir;
     this.conn = conn;
     this.library = library;
+    this.browser = browser;
     // Whether this box keeps saved sessions. Said here and served over HTTP: a session
     // is a document, not a graph operation (ADR-0042), and the dispatch table below is
     // the engine's own calls and nothing else.
@@ -207,6 +209,7 @@ export const METHODS = {
   async hello() {
     const table = adapters.list();
     return { protocol: PROTOCOL, engine: 'node', captures: !!this.library, radios: true,
+             browse: !!(this.browser && this.browser.enabled),
              plugins: !!this.pluginDir, sessions: !!this.sessions,
              // Whether this box has an Anthropic API key, and so an assistant (ADR-0022).
              assistant: assistant.available() ? { model: assistant.MODEL } : null,
@@ -233,7 +236,14 @@ export const METHODS = {
   },
 
   async listCaptures() {
-    return { captures: this.library ? this.library.list() : [] };
+    return { captures: this.library ? this.library.list() : [],
+             browse: !!(this.browser && this.browser.enabled) };
+  },
+
+  /** One folder under SDRFLEX_BROWSE: its subfolders and captures. No path, the roots. */
+  async browseFolder({ path: where } = {}) {
+    if (!this.browser || !this.browser.enabled) throw new Error('this box browses no folders');
+    return this.browser.list(where || null);
   },
 
   /**
@@ -274,9 +284,12 @@ export const METHODS = {
   },
 
   async openCapture({ id }) {
-    if (!this.library) throw new Error('this server has no capture library');
+    const browsed = Browser.isId(id);
+    if (browsed ? !(this.browser && this.browser.enabled) : !this.library) {
+      throw new Error(browsed ? 'this box browses no folders' : 'this server has no capture library');
+    }
     const old = this.engine.capture;
-    const cap = this.library.open(id);
+    const cap = browsed ? this.browser.open(id) : this.library.open(id);
     const root = await this.engine.openCapture(cap);
     if (old && old.close) old.close();
     return { root: root.id };

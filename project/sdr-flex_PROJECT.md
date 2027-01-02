@@ -10,7 +10,7 @@ it is the first file to read and does not have to be found.
 
 Update it at the end of a session, not the start of the next one.
 
-**Last updated:** 2027-01-01 (for a classroom demo: saved stops, gain on a live radio, a first-time tutorial; retuning a command-line radio had always failed, fixed; the Pluto opens from the menu again)
+**Last updated:** 2027-01-01 (for a classroom demo: saved stops, gain on a live radio, a first-time tutorial; retuning a command-line radio had always failed, fixed; the Pluto opens from the menu again; browse folders read-only in place)
 
 Previous: 2027-01-01 (retuning a Pluto starts the recording over, where it had shown the old frequency's samples under the new label)
 
@@ -1923,6 +1923,16 @@ want both options." So the grid measures itself first and can then be taken over
   and up and refused the write ("invalid argument"). Default is now 2.4 MS/s and the lowest
   allowed rate 2.083. WBFM sound from the Pluto is still unconfirmed: the board was on a
   loopback, so there was no station to hear.
+- **Open captures where they sit (2027-01-01).** A box on the same machine as the files can
+  browse folders read-only: `SDRFLEX_BROWSE` names them (`name=/path`, comma-separated), and
+  the images set `home=/browse`, so `-v "$HOME:/browse:ro"` is the one flag. "Open from this
+  computer…" and O walk the folders when the box browses, and fall back to the file dialog when
+  it does not. Ids are `@root/rel/path`, checked by `resolveInside`; hidden folders and links
+  out are refused. Off on hermes, which mounts nothing there. **Next:** uploading a dropped
+  capture to a box that is somewhere else, agreed the same day; it makes a copy, so browsing
+  stays the way on a laptop.
+- **To do: the window's look.** Some white-on-gray the user does not like; waiting on a
+  screenshot of where. Measure contrast first, then propose colors with before-and-after.
   - **Found on the way:** every retune of a command-line radio (synthetic, RTL-SDR, USRP)
     failed with "exited (SIGTERM)". The old process's exit arrived after the new one started
     and was read as the new one failing. Fixed, with a test.

@@ -46,6 +46,19 @@ example captures in the image. To open your own instead, drop that setting and m
 directory: `-v "$PWD/captures:/captures:ro"`. Saved sessions are lost with the container
 unless you also add `-v sdrflex-sessions:/sessions`.
 
+To open captures wherever they already are on this machine, with no copying, also mount
+your home folder read-only at `/browse`:
+
+```sh
+docker run --rm -p 127.0.0.1:8722:8722 -v "$HOME:/browse:ro" \
+  -v sdrflex-sessions:/sessions ghcr.io/livethisdream/sdr-flex
+```
+
+"Open from this computer…", or the O key, then walks your folders and opens a capture in
+place. Anyone who can reach the port can read that folder, so only do this with the port
+published on `127.0.0.1`, as above, and never on a shared box. Outside Docker, the same
+thing is `SDRFLEX_BROWSE=$HOME node server/main.js`.
+
 A Pluto works with no extra flags, because it is a network device at `192.168.2.1`. An
 RTL-SDR is a USB device and needs `--device /dev/bus/usb`. The image is amd64 only.
 
