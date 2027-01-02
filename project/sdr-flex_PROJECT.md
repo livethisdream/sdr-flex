@@ -10,7 +10,7 @@ it is the first file to read and does not have to be found.
 
 Update it at the end of a session, not the start of the next one.
 
-**Last updated:** 2027-01-01 (for a classroom demo: saved stops, gain on a live radio, a first-time tutorial; retuning a command-line radio had always failed, fixed)
+**Last updated:** 2027-01-01 (for a classroom demo: saved stops, gain on a live radio, a first-time tutorial; retuning a command-line radio had always failed, fixed; the Pluto opens from the menu again)
 
 Previous: 2027-01-01 (retuning a Pluto starts the recording over, where it had shown the old frequency's samples under the new label)
 
@@ -1908,7 +1908,8 @@ want both options." So the grid measures itself first and can then be taken over
     current frequency, as a session is named. `?stops=FM:100.1,ADS-B:1090` hands a list to
     another browser once and is then dropped from the address; "copy a link with these stops"
     makes one. A stock Pluto tunes 325 MHz–3.8 GHz, so the tour's 100.1 and 162.475 MHz need
-    the board's wider range unlocked. Not yet checked on the real board.
+    the board's wider range unlocked. hermes's Pluto is unlocked (70 MHz–6 GHz), and all seven
+    stops tuned on it, about 0.2 s each, with the transmit output looped back to the input.
   - **Gain** on a live radio: auto by default, or dB. On a Pluto it is set on the running
     stream and the recording is kept (a gain change is not a retune); on a command-line radio
     it restarts with the new gain and the recording starts over.
@@ -1917,6 +1918,11 @@ want both options." So the grid measures itself first and can then be taken over
     moves it on. Once per browser; the ? beside the theme button and "Show the tutorial" in
     the drag menu play it again. The ? is hidden under 480 px: measured at 390, speed already
     overlapped ▶▶ by 12 px and the ? made it 30.
+- **The Pluto would not open from the radio menu (2027-01-01, #40).** The menu asked for
+  2 MS/s; with the FIR filter off, which `reclaim` always does, the AD9363 takes only 2.083 MS/s
+  and up and refused the write ("invalid argument"). Default is now 2.4 MS/s and the lowest
+  allowed rate 2.083. WBFM sound from the Pluto is still unconfirmed: the board was on a
+  loopback, so there was no station to hear.
   - **Found on the way:** every retune of a command-line radio (synthetic, RTL-SDR, USRP)
     failed with "exited (SIGTERM)". The old process's exit arrived after the new one started
     and was read as the new one failing. Fixed, with a test.
