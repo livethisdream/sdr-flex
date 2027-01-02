@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { accept } from './wsserver.js';
 import { Session } from './session.js';
 import { Library, Browser, browseRoots } from './library.js';
+import { Uploads, serveUploads, UPLOAD_MAX } from './uploads.js';
 import { PluginDir } from './plugindir.js';
 import * as adapters from './adapters.js';
 import { version, versionLine } from './version.js';
@@ -36,6 +37,9 @@ export const CONFIG = {
   captureDir: process.env.SDRFLEX_CAPTURES || path.join(HERE, '..', 'captures'),
   // Folders to look through read-only, in place (library.js, Browser). Off unless set.
   browse: browseRoots(process.env.SDRFLEX_BROWSE),
+  // Captures sent from a page, for a box that is not the machine the file is on (ADR-0047).
+  uploadDir: process.env.SDRFLEX_UPLOADS || path.join(HERE, '..', 'uploads'),
+  uploadMax: +(process.env.SDRFLEX_UPLOAD_MAX || UPLOAD_MAX),
   quiet: process.env.SDRFLEX_QUIET === '1',
   // Ring recordings are scratch: sized up front, deleted when the tab goes away. On a
   // box where /tmp is a small tmpfs, sixty seconds of 2.4 MS/s cu8 is 288 MB of RAM,
@@ -196,9 +200,14 @@ async function serveSessions(req, res, store, rel) {
   return true;
 }
 
-function serveStatic(req, res, webDir, sessions = null) {
+function serveStatic(req, res, webDir, sessions = null, uploads = null) {
   const url = new URL(req.url, 'http://x');
   let rel = decodeURIComponent(url.pathname);
+
+  if (rel.startsWith('/uploads/')) {
+    serveUploads(req, res, uploads, rel, sendJson);
+    return;
+  }
 
   if (rel === '/sessions' || rel.startsWith('/sessions/')) {
     serveSessions(req, res, sessions, rel);
@@ -244,11 +253,13 @@ export function pluginRoots(shipped, mine = [], log = () => {}) {
 }
 
 export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, myPluginDirs = [], browse = [],
+                               uploadDir = null, uploadMax = UPLOAD_MAX, uploadFree = null,
                                sessionDir = sessionDirFor(captureDir) } = CONFIG) {
   const log = quiet ? () => {} : (...a) => console.log('[sdr-flex]', ...a);
   const library = captureDir && fs.existsSync(captureDir) ? new Library(captureDir) : null;
   if (!library) log(`no capture directory at ${captureDir} — the synthetic scene only`);
   const browser = new Browser(browse);
+  const uploads = Uploads.open(uploadDir, { max: uploadMax, freeBytes: uploadFree }, log);
   for (const r of browser.roots) log(`browsing ${r.path} read-only, as "${r.name}" — anyone who can reach this port can read it`);
   const dir = pluginDir === undefined ? CONFIG.pluginDir : pluginDir;
   const roots = pluginRoots(dir, myPluginDirs, log);
@@ -259,7 +270,7 @@ export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, my
   // JS scene for the quarter minute it takes.
   if (process.env.SDRFLEX_ENGINE === 'gnuradio') sceneRecording(ringDir || CONFIG.ringDir, { log });
 
-  const server = http.createServer((req, res) => serveStatic(req, res, webDir, sessions));
+  const server = http.createServer((req, res) => serveStatic(req, res, webDir, sessions, uploads));
   // A malformed request or a client that hangs up mid-header is not news, and is
   // certainly not a reason to stop serving everyone else.
   server.on('clientError', (err, socket) => {
@@ -273,7 +284,7 @@ export function createServer({ webDir, captureDir, quiet, ringDir, pluginDir, my
     if (!conn) return;
     conn.on('error', (e) => log(`socket: ${e.message}`));
     log('client connected');
-    const s = new Session(conn, { library, browser, log, pluginDir: plugins, sessions: !!sessions,
+    const s = new Session(conn, { library, browser, uploads, log, pluginDir: plugins, sessions: !!sessions,
                                   ringDir: ringDir || CONFIG.ringDir,
                                   // Recipes saved from the page live with the sessions, which is
                                   // this box's one writable place for a person's own work.

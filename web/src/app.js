@@ -32,6 +32,7 @@ import * as resume from './resume.js';
 import * as recent from './recent.js';
 import * as sessions from './sessions.js';
 import * as stops from './stops.js';
+import * as upload from './upload.js';
 import { Tour, tourSeen } from './tour.js';
 
 // The stream kinds Identify has anything to say about.
@@ -2748,6 +2749,9 @@ class App {
       this.remote = true;
       this.hasLibrary = !!hello.captures;
       this.hasBrowse = !!hello.browse;
+      this.hasUpload = !!hello.upload;
+      // What was sent from a page is listed in the library, so a box with uploads has one.
+      if (this.hasUpload) this.hasLibrary = true;
       this.hasRadios = !!hello.radios;
       this.hasPluginDir = !!hello.plugins;
       this.asker.available(this.canAsk());
@@ -2817,7 +2821,7 @@ class App {
     const ops = caps.map((c) => ({
       id: c.id,
       name: `${c.label} — ${(c.sampleRate / 1e6).toFixed(3)} MS/s · ${c.durationS.toFixed(1)} s`,
-      group: c.sigmf ? 'SigMF' : 'guessed from the filename',
+      group: c.uploaded ? 'sent from a page' : c.sigmf ? 'SigMF' : 'guessed from the filename',
       rank: ranks.get(c.id),
     }));
     const px = x != null ? x : innerWidth / 2, py = y != null ? y : innerHeight - 120;
@@ -2826,6 +2830,24 @@ class App {
       const c = caps.find((k) => k.id === id);
       if (c) this.openFromBox(c);
     });
+  }
+
+  /** Send a dropped capture to the box, then open it there. */
+  async uploadAndOpen(files) {
+    const pair = upload.pickPair(files);
+    if (pair.error) { this.notify(pair.error, 8000); return; }
+    const mb = (n) => (n / 1024 ** 2 >= 1024 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
+    this.notify(`sending ${pair.data.name} to the box…`, 60000);
+    let name;
+    try {
+      name = await upload.uploadCapture(pair, {
+        onProgress: (sent, total) => this.notify(
+          `sending ${pair.data.name} to the box — ${Math.floor(100 * sent / Math.max(1, total))}% of ${mb(total)}`, 60000),
+      });
+    } catch (err) { this.notify(`could not send ${pair.data.name}: ${err.message}`, 10000); return; }
+    const c = (await this.engine.listCaptures()).find((k) => k.id === `+${name}`);
+    if (!c) { this.notify(`${name} was sent, but the box does not list it`, 9000); return; }
+    await this.openFromBox(c);
   }
 
   /** Open a capture the box listed, from its library or a browsed folder. */
@@ -3242,8 +3264,10 @@ class App {
       return;
     }
     // With the engine on a server the samples are on the server too, so a dropped
-    // capture is a file in the wrong place rather than a file in the wrong format.
+    // capture is sent there (ADR-0047) — or, on a box that takes none, is a file in the
+    // wrong place rather than a file in the wrong format.
     if (this.remote) {
+      if (this.hasUpload) { await this.uploadAndOpen(files); return; }
       this.notify('this engine reads captures from the box — pick one from the library', 7000);
       this.openLibrary();
       return;

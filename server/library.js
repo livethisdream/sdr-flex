@@ -17,7 +17,7 @@ const SIGMF_TYPES = {
   cf32_le: 'cf32', ci16_le: 'cs16', ci8: 'cs8', cu8: 'cu8', ci8_le: 'cs8', cu8_le: 'cu8',
 };
 
-const SAMPLE_EXT = /\.(sigmf-data|cf32|fc32|cfile|cu8|cs16|cs8|sc16|sc8|iq|raw|bin|dat|complex)$/i;
+export const SAMPLE_EXT = /\.(sigmf-data|cf32|fc32|cfile|cu8|cs16|cs8|sc16|sc8|iq|raw|bin|dat|complex)$/i;
 
 /**
  * A path is inside the library or it is not readable at all.
